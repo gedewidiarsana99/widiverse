@@ -180,7 +180,7 @@ Di cPanel → **Setup Node.js App** → **Create Application**:
 - **Application root:** `cms`
 - **Application URL:** domainmu
 - **Application startup file:** `server.js`
-- **Environment variables:** tambahkan semua variabel dari bagian Persiapan. Paling sedikit `DATABASE_URL`, `AUTH_SECRET`, `APP_URL`, `ADMIN_PATH`, `ADMIN_LOGIN_PATH`, `UPLOAD_DIR=/home/USERNAME/cms-uploads`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, dan `SEED_DEMO_CONTENT=false`.
+- **Environment variables:** tambahkan semua variabel dari bagian Persiapan. Paling sedikit `DATABASE_URL`, `AUTH_SECRET`, `APP_URL`, `AUTH_URL` (sama dengan `APP_URL`; tanpa ini login gagal karena Passenger meneruskan host internal server), `ADMIN_PATH`, `ADMIN_LOGIN_PATH`, `UPLOAD_DIR=/home/USERNAME/cms-uploads`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, dan `SEED_DEMO_CONTENT=false`.
 
 Sebagai alternatif, salin `.env.example` di dalam folder aplikasi menjadi `.env` lalu isi di sana.
 
