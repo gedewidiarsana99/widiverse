@@ -1,0 +1,68 @@
+/**
+ * Custom admin addresses (see src/lib/admin-path.ts).
+ *  - /<ADMIN_LOGIN_PATH>  → internal /login
+ *  - /<ADMIN_PATH>/...    → internal /admin/...   (404 without a session cookie)
+ *  - /login and /admin/... are never served directly once a custom address is set.
+ * Hidden paths are rewritten to a path that renders the site's normal 404 page,
+ * so they look exactly like any other missing page.
+ */
+import { NextResponse, type NextRequest } from "next/server";
+import { adminSlug, loginSlug } from "@/lib/admin-path";
+
+const HIDDEN = "/__cms-not-found";
+
+/**
+ * In production the proxy runs again for the rewritten path (e.g. /login), which
+ * would hide it. Rewrites carry this per-process random token so that second pass
+ * lets them through; a visitor cannot guess it.
+ */
+const g = globalThis as unknown as { __cmsRewriteToken?: string };
+const TOKEN = (g.__cmsRewriteToken ??= crypto.randomUUID());
+const TOKEN_HEADER = "x-cms-rewrite";
+
+const hasSessionCookie = (req: NextRequest) =>
+  req.cookies.getAll().some((c) => /^(__Secure-)?authjs\.session-token(\.\d+)?$/.test(c.name));
+
+const under = (path: string, base: string) => path === base || path.startsWith(base + "/");
+
+export function proxy(req: NextRequest) {
+  const admin = adminSlug();
+  const login = loginSlug();
+  if (!admin && !login) return NextResponse.next();
+
+  if (req.headers.get(TOKEN_HEADER) === TOKEN) return NextResponse.next();
+
+  const { pathname, search } = req.nextUrl;
+  const rewrite = (path: string) => {
+    const headers = new Headers(req.headers);
+    headers.set(TOKEN_HEADER, TOKEN);
+    return NextResponse.rewrite(new URL(path, req.url), { request: { headers } });
+  };
+  const hide = () => rewrite(HIDDEN);
+  const to = (path: string) => rewrite(path + search);
+
+  if (login) {
+    if (pathname === `/${login}` || pathname === `/${login}/`) return to("/login");
+    // Forgot / reset password pages under the login address.
+    if (pathname === `/${login}/lupa-sandi` || pathname === `/${login}/reset`) return to(`/login${pathname.slice(login.length + 1)}`);
+    if (under(pathname, "/login")) return hide();
+    // Auth.js pages that would redirect to (and so reveal) the login address.
+    if (pathname.startsWith("/api/auth/signin") || pathname.startsWith("/api/auth/error")) return hide();
+  }
+
+  if (admin) {
+    if (under(pathname, `/${admin}`)) {
+      if (!hasSessionCookie(req)) return hide();
+      return to("/admin" + pathname.slice(admin.length + 1));
+    }
+    if (under(pathname, "/admin")) return hide();
+  } else if (login && under(pathname, "/admin") && !hasSessionCookie(req)) {
+    return hide();
+  }
+
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|uploads/|api/backup/|api/import/|favicon.ico|sitemap.xml|robots.txt|feed.xml).*)"],
+};

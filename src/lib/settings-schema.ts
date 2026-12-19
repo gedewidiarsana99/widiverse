@@ -1,0 +1,120 @@
+/**
+ * Website settings: one Zod schema per settings group. Each group is stored as
+ * a single row in `site_settings` (key = group name, value = JSON).
+ */
+import { z } from "zod";
+
+const optionalUrl = z.union([z.literal(""), z.url()]).default("");
+/** AdSense ad unit ID (`data-ad-slot`), digits only; empty = placement off. */
+const adSlotId = z.string().trim().regex(/^(\d{6,20})?$/, "Hanya angka, mis. 1234567890").default("");
+
+export const settingsSchemas = {
+  general: z.object({
+    siteName: z.string().min(1).max(120).default("My Website"),
+    tagline: z.string().max(300).default(""),
+    siteUrl: optionalUrl,
+    logoUrl: z.string().max(500).default(""),
+    faviconUrl: z.string().max(500).default(""),
+    timezone: z.string().default("Asia/Jakarta"),
+    language: z.string().default("id"),
+    dateFormat: z.enum(["d MMMM yyyy", "dd/MM/yyyy", "MMMM d, yyyy", "yyyy-MM-dd"]).default("d MMMM yyyy"),
+  }),
+  reading: z.object({
+    postsPerPage: z.coerce.number().int().min(1).max(100).default(10),
+    homepageDisplay: z.enum(["latest", "page"]).default("latest"),
+    homepagePageId: z.string().default(""),
+    feedItems: z.coerce.number().int().min(1).max(100).default(20),
+    discourageSearchEngines: z.coerce.boolean().default(false),
+  }),
+  writing: z.object({
+    defaultCategoryId: z.string().default(""),
+    autosaveSeconds: z.coerce.number().int().min(5).max(600).default(20),
+    permalinkStructure: z.enum(["plain", "blog", "date"]).default("plain"),
+  }),
+  comments: z.object({
+    enabled: z.coerce.boolean().default(true),
+    requireApproval: z.coerce.boolean().default(true),
+    requireNameEmail: z.coerce.boolean().default(true),
+    closeAfterDays: z.coerce.number().int().min(0).max(3650).default(0),
+    nested: z.coerce.boolean().default(true),
+    blocklist: z.string().default(""),
+    notifyAuthor: z.coerce.boolean().default(true),
+    notifyEmail: z.union([z.literal(""), z.email("Email tidak valid")]).default(""),
+  }),
+  smtp: z.object({
+    host: z.string().default(""),
+    port: z.coerce.number().int().min(0).max(65535).default(587),
+    secure: z.coerce.boolean().default(false),
+    user: z.string().default(""),
+    password: z.string().default(""),
+    fromEmail: z.string().default(""),
+    fromName: z.string().default(""),
+  }),
+  social: z.object({
+    facebook: optionalUrl,
+    twitter: optionalUrl,
+    instagram: optionalUrl,
+    youtube: optionalUrl,
+    linkedin: optionalUrl,
+    github: optionalUrl,
+  }),
+  analytics: z.object({
+    googleAnalyticsId: z.string().regex(/^(G-[A-Z0-9]+)?$/i, "Format: G-XXXXXXX").default(""),
+    googleTagManagerId: z.string().regex(/^(GTM-[A-Z0-9]+)?$/i, "Format: GTM-XXXXXX").default(""),
+    googleSiteVerification: z.string().max(200).default(""),
+    bingSiteVerification: z.string().max(200).default(""),
+    // Accepts the bare code or the whole <meta name="ahrefs-site-verification" content="…"> tag.
+    ahrefsSiteVerification: z.preprocess(
+      (v) => (typeof v === "string" ? (/content\s*=\s*["']([^"']+)["']/i.exec(v)?.[1] ?? v).trim() : v),
+      z.string().max(200).regex(/^[A-Za-z0-9_-]*$/, "Kode verifikasi hanya berisi huruf, angka, - atau _"),
+    ).default(""),
+  }),
+  seo: z.object({
+    titleTemplate: z.string().default("%s | {site}"),
+    defaultMetaDescription: z.string().max(320).default(""),
+    defaultOgImage: z.string().default(""),
+    twitterHandle: z.string().default(""),
+    robotsExtra: z.string().default(""),
+    autoInternalLinks: z.coerce.boolean().default(false),
+  }),
+  ads: z.object({
+    enabled: z.coerce.boolean().default(false),
+    /** AdSense publisher ID. "pub-…" is accepted and normalised to "ca-pub-…". */
+    publisherId: z
+      .string()
+      .trim()
+      .transform((v) => (/^pub-\d+$/.test(v) ? `ca-${v}` : v))
+      .pipe(z.string().regex(/^(ca-pub-\d{10,20})?$/, "Format: ca-pub-1234567890123456"))
+      .default(""),
+    autoAds: z.coerce.boolean().default(true),
+    slotBeforeContent: adSlotId,
+    slotInArticle: adSlotId,
+    slotAfterContent: adSlotId,
+    slotListing: adSlotId,
+    slotSidebar: adSlotId,
+    inArticleEvery: z.coerce.number().int().min(2).max(20).default(4),
+    inArticleMax: z.coerce.number().int().min(0).max(5).default(2),
+    minWords: z.coerce.number().int().min(0).max(5000).default(300),
+    label: z.enum(["none", "Iklan", "Advertisement", "Sponsored Links", "Tautan Bersponsor"]).default("Iklan"),
+    showOnPages: z.coerce.boolean().default(false),
+    hideForLoggedIn: z.coerce.boolean().default(true),
+    nonPersonalized: z.coerce.boolean().default(false),
+    testMode: z.coerce.boolean().default(false),
+    adsTxtExtra: z.string().max(5000).default(""),
+  }),
+  code: z.object({
+    head: z.string().max(20000).default(""),
+    bodyEnd: z.string().max(20000).default(""),
+  }),
+} as const;
+
+export type SettingsGroup = keyof typeof settingsSchemas;
+export type Settings = { [K in SettingsGroup]: z.infer<(typeof settingsSchemas)[K]> };
+
+export const SETTINGS_GROUPS = Object.keys(settingsSchemas) as SettingsGroup[];
+
+export function defaultSettings(): Settings {
+  const out = {} as Record<string, unknown>;
+  for (const g of SETTINGS_GROUPS) out[g] = settingsSchemas[g].parse({});
+  return out as Settings;
+}

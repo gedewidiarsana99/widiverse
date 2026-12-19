@@ -1,0 +1,47 @@
+# Checks the code and builds deployable packages on Linux.
+# - Artifact "cms-standalone": for cPanel / Nimbus / PM2 (download from the run page).
+# - Docker image build check (the VPS builds its own image with docker compose).
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  standalone:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Build-time only; the real values are set on the server.
+      DATABASE_URL: pglite:./.pglite-ci
+      AUTH_SECRET: ci-build-secret-not-used-at-runtime-0123456789
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint -- --quiet
+      - run: npm run build:standalone
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cms-standalone
+          path: dist/cms-standalone.tar.gz
+          retention-days: 14
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runner
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

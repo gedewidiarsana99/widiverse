@@ -1,0 +1,10 @@
+# Caddy reverse proxy with automatic HTTPS.
+# DOMAIN may list several sites separated by commas: "example.com, www.example.com, blog-lain.com"
+{$DOMAIN} {
+	encode zstd gzip
+	# Uploaded images: long browser cache (file names are unique).
+	@uploads path /uploads/*
+	header @uploads Cache-Control "public, max-age=31536000, immutable"
+	# Inside docker compose the app is "app:3000"; on a plain VPS use "localhost:3000".
+	reverse_proxy {$UPSTREAM:app:3000}
+}

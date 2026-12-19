@@ -1,0 +1,286 @@
+# Arsitektur Modern CMS
+
+## 1. Gambaran umum
+
+```
+Browser ──► proxy/Next.js App Router
+             ├─ (site)/*        render publik, tema dipilih per situs
+             ├─ admin/*         Server Components + Server Actions
+             └─ api/*           upload media, tracking, auth, preview tema
+                     │
+             src/modules/*      logika domain (validasi Zod, RBAC, query Drizzle)
+                     │
+             src/db (Drizzle) ──► PostgreSQL  (atau PGlite saat dev)
+             src/lib/storage  ──► disk lokal  (atau S3-compatible)
+```
+
+- **Server Actions** dipakai untuk semua mutasi admin. Tiap action memanggil `assertPermission()` lebih dulu, lalu memvalidasi input dengan Zod, menulis ke DB, mencatat `activity_logs`, dan memanggil `revalidatePath`.
+- **Halaman admin** memakai `requireAdmin(permission)`. Jika belum login, pengguna diarahkan ke `/login`. Jika izinnya kurang, halaman memanggil `forbidden()` (butuh `experimental.authInterrupts`).
+- Semua route bersifat dinamis karena tenant ditentukan dari header `Host`.
+
+### Kenapa Drizzle, bukan Prisma
+Tag `latest` Prisma saat proyek dibuat adalah 8.0 RC. Drizzle stabil, tanpa engine biner, dan bisa memakai driver `pg` maupun PGlite dengan schema yang sama.
+
+## 2. Database
+
+Schema ada di `src/db/schema.ts` dan migrasinya di `drizzle/`. Tabel utamanya:
+
+| Kelompok | Tabel |
+| --- | --- |
+| Tenant | `sites`, `site_domains`, `site_members` |
+| Auth/RBAC | `users`, `roles`, `permissions`, `role_permissions` |
+| Konten | `posts`, `pages`, `post_revisions`, `categories`, `tags`, `post_categories`, `post_tags`, `comments` |
+| Media | `media` (kolom `variants` JSON berisi ukuran responsif) |
+| Tampilan | `themes`, `theme_settings`, `menus`, `menu_items`, `widgets` |
+| Sistem | `site_settings` (JSON per grup), `redirects`, `site_stats_daily`, `activity_logs` |
+
+Driver DB dipilih dari `DATABASE_URL`: `postgres://…` memakai node-postgres (pool), sedangkan `pglite:./path` memakai PGlite embedded. PGlite hanya mendukung satu proses.
+
+## 3. Multi-website (tenant)
+
+- Setiap tabel konten memiliki kolom `site_id`, dan setiap query modul selalu memfilter dengan `site_id`.
+- **Publik:** `getPublicSite()` (`src/lib/tenant.ts`) mencocokkan `Host` dengan `site_domains`. Jika tidak cocok, situs default yang dipakai.
+- **Admin:** situs aktif disimpan di cookie `cms_admin_site` dan bisa diganti lewat pemilih situs di topbar. Pengguna hanya bisa memilih situs yang ia ikuti sebagai anggota (`site_members`). `super_admin` bisa memilih semua situs.
+- Situs baru (Admin → Situs) otomatis mendapat pengaturan default, keanggotaan pembuatnya, menu, dan widget.
+
+## 4. RBAC
+
+Katalog izin dan peran ada di `src/lib/permissions.ts`. Seed menyalinnya ke DB, dan pengecekan runtime membaca dari DB (`src/lib/rbac.ts`), jadi matriksnya bisa diubah tanpa deploy ulang.
+
+| Peran | Level | Ringkasan |
+| --- | --- | --- |
+| super_admin | 100 | Semua situs, kelola situs |
+| administrator | 80 | Penuh pada satu situs (pengguna, tema, pengaturan, SEO) |
+| editor | 60 | Semua konten, kategori, komentar, media |
+| author | 40 | Menerbitkan artikel sendiri |
+| contributor | 20 | Menulis artikel; tombol utama menjadi "Kirim untuk Review" (status `pending`) |
+| subscriber | 10 | Profil sendiri |
+
+Aturan tambahannya:
+- Pengguna tidak bisa membuat atau mengubah akun dengan level yang sama atau lebih tinggi dari levelnya sendiri.
+- Izin `*.own` membatasi pengguna ke konten miliknya sendiri.
+- Custom HTML/JS (code injection, widget HTML) hanya bisa diubah oleh pemegang izin `code.inject`, yang dimiliki administrator ke atas.
+
+## 5. Konten
+
+- **Artikel:** statusnya `draft`, `pending`, `scheduled`, `published`, atau `trash`.
+  - Artikel terjadwal tampil otomatis tanpa cron, karena filter `isLive()` memeriksa `published_at <= now()`.
+  - Revisi disimpan pada setiap save (maksimal 30 per artikel) dan bisa dipulihkan.
+  - Autosave menyimpan satu revisi khusus sehingga artikel yang sudah terbit tidak ikut berubah.
+- **Slug** dibuat otomatis dari judul atau diisi manual, dan dijaga unik di seluruh artikel dan halaman. Slug yang dipakai sistem (`admin`, `category`, dll.) ditolak.
+- **Permalink:** strukturnya `plain` (`/slug`), `blog` (`/blog/slug`), atau `date` (`/2026/12/slug`), diatur di Pengaturan → Menulis. URL dengan format yang salah dialihkan ke URL kanonis.
+- **Preview:** `/preview/post/[id]` dan `/preview/page/[id]` hanya bisa dibuka oleh pengguna yang boleh mengedit konten tersebut.
+- **Sanitasi:** HTML dari editor dibersihkan dengan `sanitize-html` (`src/lib/sanitize.ts`). Satu-satunya iframe yang diizinkan adalah YouTube (nocookie).
+
+### Editor (Tiptap)
+`src/components/editor/` memakai StarterKit v3 (heading 1–6, mark, list, quote, code, link, underline), node custom `figure` (gambar dengan caption), YouTube, tabel, dan placeholder. Editor juga punya mode sumber HTML, impor Markdown (`tiptap-markdown`), penghitung kata, dan autosave dengan debounce.
+
+## 6. Media
+
+`POST /api/media` → `src/modules/media/service.ts`:
+1. Batas ukuran dan tipe file dicek dengan **magic bytes**, bukan dari ekstensi atau MIME dari klien.
+2. Gambar raster dikonversi ke **WebP** (maksimal 2400px), dan dibuatkan varian 320/640/1024/1600 px. GIF disimpan apa adanya agar animasinya tetap jalan. SVG ditolak.
+3. Berkas disimpan lewat driver `storage`:
+   - `local`: disimpan di `UPLOAD_DIR` dan disajikan oleh `/uploads/[...path]` dengan cache immutable. Path traversal diblokir.
+   - `s3`: disimpan di bucket S3-compatible, dan URL publiknya diambil dari `S3_PUBLIC_URL`.
+
+### Foto profil
+
+Pengguna mengganti fotonya sendiri di **Profil**. Admin dengan izin `users.manage` juga bisa mengganti foto pengguna lain lewat dialog edit di **Pengguna**, tetapi hanya untuk pengguna di situs yang sama dengan role yang tidak lebih tinggi. Hanya super admin yang bisa mengubah foto super admin lain.
+
+- **Editor** (`src/components/admin/avatar-editor.tsx`): pilih atau seret foto. Di browser, foto dipotong persegi (geser, zoom dengan slider atau scroll, putar 90°) menjadi 512×512 sebelum di-upload, jadi file yang dikirim kecil (aman untuk batas 4 MB di Vercel).
+- **API** `POST /api/profile/avatar` (multipart `file`, opsional `userId`) dan `DELETE /api/profile/avatar?userId=`. Server memvalidasi gambar dengan sharp, menyimpannya ulang sebagai WebP 512×512 di `avatars/<userId>/<acak>.webp` lewat driver storage (lokal/S3), memperbarui `users.avatar_url`, menghapus file foto lama, dan mencatat ke log aktivitas. Batasnya 20 kali per 10 menit per pengguna.
+- **Tampilan:** foto tampil di topbar admin, daftar pengguna, kotak penulis artikel, halaman penulis, dan footer tema (pemilik situs). Tanpa foto, yang tampil inisial nama (`UserAvatar`).
+
+### Iklan (Google AdSense)
+
+Diatur di **Pengaturan → Iklan** (grup setting `ads`, izin `settings.manage`). Kode: `src/lib/ads.ts` (aturan penempatan), `src/modules/public/ads.ts` (konfigurasi per request), `src/components/site/ad-slot.tsx` dan `adsense-loader.tsx`.
+
+- **Posisi:** Auto ads; unit manual sebelum isi, di dalam artikel (setiap N paragraf, maksimal M, hanya di artikel dengan minimal sekian kata), setelah isi, di bawah daftar artikel, dan di sidebar. Unit Display memakai `data-ad-format="auto"` + `data-full-width-responsive`. Unit di dalam artikel memakai In-article `fluid`. Semua responsif.
+- **Kepatuhan kebijakan:** skrip AdSense hanya dimuat di halaman berisi konten (artikel, halaman statis jika diaktifkan, daftar artikel), tidak di pencarian, 404, pratinjau, atau admin. Jadi Auto ads pun tidak muncul di sana. Iklan dalam artikel tidak memecah list, kutipan, atau tabel, dan tidak ditaruh tepat di akhir teks. Label hanya "Iklan/Advertisement" atau "Tautan Bersponsor/Sponsored Links". Sidebar berhenti sticky saat berisi iklan. Iklan disembunyikan untuk pengguna yang login (mencegah klik tidak valid). Per artikel atau halaman, iklan bisa dimatikan lewat panel SEO ("Matikan iklan di halaman ini"), disimpan di `seo.noAds`.
+- **Privasi:** opsi iklan non-personalisasi (`requestNonPersonalizedAds`). Untuk pengunjung EEA/UK/Swiss wajib memakai CMP bersertifikat Google, yang paling mudah lewat AdSense → Privasi & pesan.
+- **`/ads.txt`** dibuat otomatis dari ID penayang ditambah baris tambahan.
+- **Mode development** (`next dev`): yang tampil kotak placeholder bergaris, dan skrip Google tidak dimuat. Iklan asli hanya muncul di build produksi pada domain yang sudah disetujui AdSense.
+
+### Backup & Restore
+
+Menu **Sistem → Backup & Restore** (hanya administrator dan super admin). Kode ada di `src/modules/backup/service.ts`, dengan route `/api/backup/download`, `/api/backup/restore`, dan `/api/backup/saved`.
+
+- **Format:** satu ZIP berisi `manifest.json` (format, versi, jumlah, dan daftar file), `data.json` (semua baris milik situs: artikel, halaman, revisi, kategori, tag, relasinya, media, komentar, menu dan itemnya, widget, pengaturan, pengaturan tema, redirect, statistik harian, serta data penulis), dan `files/<key>` (semua file storage yang dirujuk data, termasuk media dan variannya, avatar, logo, dan gambar di dalam konten).
+- **Tidak ikut diekspor:** kata sandi pengguna dan kata sandi SMTP. Saat restore, kata sandi SMTP situs saat ini dipertahankan. Domain situs dan log aktivitas juga tidak diekspor, karena spesifik untuk tiap instalasi.
+- **Restore** dicek dulu lewat dry run (ringkasan isi arsip), lalu dijalankan setelah konfirmasi "PULIHKAN":
+  1. Kondisi saat ini disalin otomatis ke `BACKUP_DIR` (default `./storage/backups/<siteId>/`, di luar folder publik).
+  2. File dikembalikan ke storage. URL yang berubah (mis. pindah dari lokal ke S3) ditulis ulang di seluruh data.
+  3. Penulis dicocokkan lewat email atau username. Yang belum ada dibuat sebagai akun yang belum bisa login, dengan role yang tidak melebihi role admin yang melakukan restore dan tidak pernah super admin.
+  4. Seluruh isi situs diganti dalam **satu transaksi**, dengan semua ID dibuat ulang. Jadi backup bisa dipulihkan ke situs yang sama, situs lain, atau server lain. Kalau gagal, data lama tidak berubah.
+  5. File media lama yang tidak ada di backup dihapus.
+- **Batas:** arsip diproses di memori dan maksimal 2 GB setelah diekstrak. Route `/api/backup/*` dikecualikan dari proxy supaya upload tidak terpotong batas buffer proxy 10 MB. Di Vercel, upload dibatasi sekitar 4,5 MB, jadi gunakan backup "data saja" atau lakukan restore di VPS.
+
+### Email & reset kata sandi
+
+- **Pengiriman:** `src/lib/mail.ts` (nodemailer) memakai **Pengaturan → Email (SMTP)** milik situs. Kalau kosong, dipakai variabel `SMTP_URL` (+ `MAIL_FROM`). Kalau keduanya kosong, di development email hanya dicetak ke log server, sedangkan di production fitur email menolak dengan pesan yang jelas. Tombol **Kirim email uji** mengirim email ke admin yang sedang login.
+- **Lupa kata sandi:** halaman `/<ADMIN_LOGIN_PATH>/lupa-sandi` dan `/<ADMIN_LOGIN_PATH>/reset` (di-rewrite proxy ke `/login/lupa-sandi` dan `/login/reset`, sehingga `/login/...` tetap 404).
+  - Link berupa token `userId.kedaluwarsa.HMAC` yang ditandatangani dengan `AUTH_SECRET`. Isi HMAC mencakup hash kata sandi saat ini, jadi link berlaku 60 menit, hanya sekali pakai, dan batal otomatis kalau kata sandi diganti. Tidak perlu tabel database.
+  - Jawaban selalu sama, terdaftar atau tidak. Email dikirim setelah respons (`after()`), sehingga waktu respons tidak membocorkan email mana yang terdaftar.
+  - Batas permintaan: 5 per IP per 15 menit, dan 3 email per akun per jam. Mengatur kata sandi baru dibatasi 10 percobaan per IP per 15 menit.
+  - Alamat di link diambil dari URL situs (Pengaturan → Umum, domain utama, atau `APP_URL`), tidak pernah dari header Host, untuk mencegah host header poisoning.
+  - Semua permintaan dan reset tercatat di Log Aktivitas.
+- **Admin:** di dialog edit pengguna ada tombol **Kirim link reset sandi**, berguna untuk akun hasil restore atau import yang belum punya kata sandi.
+- **Notifikasi komentar:** komentar baru (selain spam) diemailkan ke penulis artikel (bisa dimatikan) dan ke alamat tambahan opsional di Pengaturan → Komentar. Komentar yang menunggu moderasi menyertakan link ke halaman moderasi.
+
+### Import dari Blogger
+
+Kartu **Import dari Blogger** di halaman Backup & Restore. Kode ada di `src/modules/import/blogger-parse.ts` (pembaca XML) dan `src/modules/import/blogger.ts` (importer), dengan route `/api/import/blogger`.
+
+- **Format yang didukung:** file backup Blogger lama (`.xml`, jenis entri dari `category scheme=…#kind`, draf dari `app:draft`, komentar dari `thr:in-reply-to`) dan format baru / Google Takeout (`feed.atom` dengan `blogger:type`, `blogger:status`, `blogger:filename`, `blogger:parent`). Template, pengaturan, dan entri yang terhapus dilewati.
+- **Alur:** unggah file, lalu tampil ringkasan (belum ada yang ditulis). Hasil parse disimpan sementara di `BACKUP_DIR/<siteId>/imports/`. Setelah klik "Mulai import", entri diproses 8 per request dengan progress bar, jadi blog besar tidak terkena batas waktu. Import bisa dihentikan dan dijalankan lagi.
+- **Tidak ada duplikat:** setiap entri ditandai `seo.importSource = "blogger:<id>"`, dan entri yang sudah ada dilewati.
+- **Pemetaan:**
+  - Slug diambil dari URL lama, dan dibuat unik.
+  - Konten disaring `sanitizeContent`, jadi skrip dan atribut berbahaya dibuang.
+  - Label menjadi kategori, tag, atau keduanya.
+  - Komentar menjadi teks biasa, tanpa link di nama, dengan balasan tetap bersarang. Komentar spam tidak diimpor.
+  - Penulis dipilih dari anggota situs.
+- **Gambar:** hanya diunduh dari host gambar Google (`*.googleusercontent.com`, `*.blogspot.com`, `*.ggpht.com`), termasuk saat mengikuti redirect, untuk mencegah SSRF. Versi ukuran penuh (`/s1600/`) yang diambil, lalu diproses seperti upload biasa (WebP + varian). Gambar pertama menjadi gambar unggulan. Gambar yang gagal diunduh tetap memakai URL aslinya.
+- **Redirect 301:** URL lama (`/2024/05/judul.html`, `/p/laman.html`, `/search/label/X`) diarahkan ke URL baru lewat Redirect Manager.
+
+## 7. SEO
+
+- `src/modules/seo/metadata.ts` menghasilkan `Metadata` Next.js: title template, description, canonical, Open Graph, Twitter card, dan robots (noindex/nofollow per konten maupun global). Verifikasi Search Console juga ditangani di sini.
+- JSON-LD yang dihasilkan: `BlogPosting` + `BreadcrumbList` di artikel, dan `WebSite` + `SearchAction` di beranda.
+- `/sitemap.xml`, `/robots.txt`, dan `/feed.xml` (RSS 2.0) dibuat per situs.
+- **Redirect manager:** redirect 301 dikirim sebagai HTTP **308** dan 302 sebagai **307** (perilaku `permanentRedirect`/`redirect` di Next.js). Mesin pencari memperlakukannya setara. Redirect dicek hanya ketika route publik tidak menemukan konten, jadi tidak membebani request lain.
+- Saran internal link (`internal-links.ts`) mencari artikel lain yang judulnya relevan untuk ditautkan.
+- Editor menampilkan pratinjau SERP beserta penghitung panjang title dan description.
+
+## 8. Sistem tema
+
+Tema bawaan ada di `src/themes/<key>/index.tsx` dan mengekspor `ThemeModule` (`src/themes/types.ts`):
+
+```ts
+{ manifest, Layout, Home, Listing, Single, Page, Author, NotFound, Categories? }
+```
+
+Tema bawaannya adalah `default` (Aurora), `magazine` (Headline), `minimal` (Paper), dan `tekno` (Tekno). `Categories` bersifat opsional: ia merender halaman `/category`, dan jika tema tidak menyediakannya, dipakai template bawaan dari `shared/templates.tsx`.
+
+Data yang tersedia bagi tema:
+- `site.directory`: kategori beserta jumlah artikelnya, tag populer, 4 artikel terbaru, pemilik situs (penulis dengan artikel terbanyak), dan total artikel. Datanya di-cache per request.
+- `post.readingMinutes` pada setiap kartu artikel, dihitung di SQL.
+- `ListingProps.total` dan `ListingProps.kind` (`home`, `category`, `tag`, `search`, `archive`, `author`).
+- `SinglePostProps.adjacent`: artikel sebelum dan sesudah. Data `author` juga kini memuat `bio` dan `avatarUrl`.
+
+Pengaturan tema tambahan:
+- `colorMode` (`system`, `dark`, `light`): mode warna awal untuk pengunjung baru. Diterapkan oleh skrip kecil di `ThemeStyle`, dan pilihan pengunjung lewat toggle tetap diutamakan.
+- `heroBadge`, `heroTitle`, `heroDescription`: teks hero beranda. Kata yang diapit `*bintang*` di `heroTitle` diwarnai.
+
+**Tekno** (`src/themes/tekno/`): punya pilihan palet di **Tampilan → Kustomisasi → Palet warna** (`palettes.ts`): Grafit & Teal (bawaan, dari Radix Colors), Nord, Mocha (Catppuccin), dan Navy (lama). Semua token warna lolos kontras WCAG AA.
+- `index.tsx` berisi template dan CSS tema.
+- `parts.tsx` berisi bagian yang dirender server: kartu, header halaman, pagination, dan footer.
+- `client.tsx` berisi menu dengan pill aktif dan dropdown kategori otomatis untuk item menu `/category`, popup pencarian (⌘K / Ctrl+K / `/`, memakai `GET /api/search?q=`), dan daftar isi lengket.
+- `visual.ts` memetakan kategori ke warna dan ikon berdasarkan kata kunci slug atau nama.
+
+Popup dan menu mobile dirender lewat portal ke `<body>`, karena `backdrop-filter` pada header membuat elemen `position: fixed` di dalamnya terkurung di area header. Konfigurasi tiap situs (warna, font, header, layout beranda, sidebar, footer, CSS kustom) divalidasi dengan `themeConfigSchema` dan disimpan di `theme_settings`. Nilainya digabung di atas `manifest.defaults`.
+
+**Menambah tema kode baru:** buat folder `src/themes/<key>/`, ekspor `ThemeModule`, lalu daftarkan di `src/themes/registry.tsx` dan `src/themes/manifests.ts`. Tema akan tercatat otomatis di tabel `themes` saat halaman Admin → Tema dibuka (tidak perlu `db:seed`).
+
+**Unggah tema (JSON):** demi keamanan, tema yang diunggah bersifat deklaratif dan tidak boleh berisi kode yang dieksekusi. Tema ini memperluas salah satu tema bawaan:
+
+```json
+{
+  "key": "senja",
+  "name": "Senja",
+  "version": "1.0.0",
+  "description": "Nuansa oranye hangat",
+  "author": "Tim Desain",
+  "baseTheme": "default",
+  "defaults": {
+    "primaryColor": "#ea580c",
+    "accentColor": "#f59e0b",
+    "headingFont": "serif",
+    "homepageLayout": "grid",
+    "customCss": ".site-header{backdrop-filter:blur(8px)}"
+  }
+}
+```
+
+**Preview tema:** `/api/theme-preview?key=<key>` (keluar: `?exit=1`) memasang cookie `cms_theme_preview`. Cookie ini hanya berlaku untuk pengguna yang memiliki izin `themes.manage`. Selama preview aktif, situs menampilkan banner untuk keluar dari mode preview.
+
+### Zoom gambar di konten
+
+`src/components/site/image-lightbox.tsx` dipasang sekali di layout situs (`app/(site)/layout.tsx`). Komponen ini menangkap klik pada gambar di dalam `.prose-cms` lewat event delegation, jadi berlaku untuk semua tema (kode maupun JSON) tanpa mengubah template. Tema baru cukup merender konten artikel/halaman di elemen berkelas `prose-cms`.
+
+- Gambar dibuka layar penuh dan diperbesar sampai memenuhi layar (maksimal 4×).
+- Klik gambar atau tombol `Z`/`+` untuk zoom (2× ukuran layar, atau ukuran asli kalau lebih besar). Area yang ter-zoom bisa digeser dengan drag atau scroll.
+- Beberapa gambar dalam satu konten membentuk galeri: tombol ‹ ›, panah ←/→, atau geser di layar sentuh.
+- Untuk menutup: klik area hitam, tombol ×, `Esc`, atau geser ke bawah di layar sentuh.
+- Keterangan diambil dari `<figcaption>`. Atribut `title` hanya dipakai kalau berupa kalimat, bukan nama file.
+- Gambar yang dibungkus link ke halaman lain tetap berfungsi sebagai link. Gambar kecil (lebar < 120 px) dan elemen di dalam `[data-no-zoom]` tidak di-zoom.
+
+## 9. Menu, widget, komentar, pengaturan
+
+- **Menu:** item bisa bersarang dua level dan diurutkan dengan dnd-kit. Lokasinya `header` dan `footer`. Tautan bisa mengarah ke artikel, halaman, kategori, tag, atau URL kustom.
+- **Widget:** area `sidebar` dan `footer`. Tipe yang tersedia: search, recent_posts, popular_posts, categories, tags, social, dan html (disanitasi).
+- **Komentar:** dilindungi honeypot, rate limit per IP, daftar kata blokir, dan opsi wajib moderasi. Status komentar: `pending`, `approved`, `spam`, atau `trash`. Admin bisa membalas langsung.
+- **Pengaturan** (`src/lib/settings-schema.ts`) dikelompokkan menjadi general, reading, writing, comments, smtp, social, analytics (GA4/GTM), seo, dan code (injeksi head/body). Password SMTP tidak pernah dikirim balik ke klien.
+
+## 10. Keamanan
+
+- Password di-hash dengan bcrypt (cost 12). Login dibatasi 8 percobaan per 15 menit untuk setiap kombinasi IP dan identitas, dan pembandingannya waktu-konstan agar tidak membocorkan apakah akun ada.
+- Session memakai JWT Auth.js dengan cookie httpOnly. Server Actions sudah dilindungi dari CSRF oleh pengecekan Origin bawaan Next.js.
+- SQL injection dicegah karena semua query diparameterisasi (Drizzle). Pada `sql` mentah, nilai juga dikirim sebagai parameter.
+- Pencegahan XSS:
+  - Konten disanitasi saat disimpan.
+  - JSON-LD di-escape.
+  - Custom HTML/JS hanya bisa diisi peran tertinggi.
+- Header keamanan diatur di `next.config.ts`: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, dan `Permissions-Policy`.
+- Rahasia hanya dibaca dari environment variable.
+
+### Alamat admin kustom
+
+Isi dua variabel lalu restart aplikasi:
+
+| Variabel | Contoh | Fungsi |
+|---|---|---|
+| `ADMIN_PATH` | `ruang-kerja-8c1f2a9d` | alamat dasbor (pengganti `/admin`) |
+| `ADMIN_LOGIN_PATH` | `pintu-4be07c13` | alamat form login (pengganti `/login`) |
+
+Kalau terisi:
+
+- `/admin/*` dan `/login` **selalu** menampilkan halaman 404 biasa milik situs, juga bagi admin yang sudah login. Begitu pula `/api/auth/signin` dan `/api/auth/error`.
+- `/<ADMIN_PATH>/*` menampilkan 404 kepada pengunjung tanpa cookie sesi. Halaman admin juga tetap memeriksa sesinya sendiri: cookie palsu atau kedaluwarsa hasilnya 404, bukan pengalihan ke halaman login (`sendToLogin()` di `src/lib/rbac.ts`).
+- Logout mengarah ke beranda.
+
+**Cara kerja.** Di dalam kode, rute tetap berada di `app/admin` dan `app/login`. `src/proxy.ts` meneruskan alamat kustom ke rute internal itu (rewrite, URL di browser tidak berubah) dan menyembunyikan alamat aslinya. Semua tautan, `redirect()`, dan `router.push()` ke area admin memakai `adminUrl("/admin/...")` dari `src/lib/admin-path.ts`. Di sisi klien, alamat dasar dikirim oleh layout admin lewat `window.__cmsAdminBase` (hanya ke admin yang sudah login). **Saat menambah halaman admin baru, selalu bungkus tautannya dengan `adminUrl()`.** `revalidatePath("/admin/...")` tidak perlu dibungkus karena memakai path internal.
+
+Dua hal yang perlu diketahui saat mengubah kode di area ini:
+
+- **Proxy berjalan dua kali di produksi.** Untuk path hasil rewrite (misalnya `/login`), proxy dipanggil lagi. Rewrite internal karena itu membawa header `x-cms-rewrite` berisi token acak per proses, supaya putaran kedua tidak menyembunyikannya. Pengunjung tidak bisa menebak token ini.
+- **Jangan `redirect()` ke halaman admin dari server action.** Next.js merender tujuan redirect server action secara internal tanpa melewati proxy, sehingga `/<ADMIN_PATH>` menjadi 404 pada muatan pertama. Login dan ganti situs karena itu mengembalikan hasil, lalu browser memuat ulang halaman dengan `window.location.assign(adminUrl(...))`. Redirect dari halaman (bukan action) aman, karena menjadi redirect HTTP biasa.
+
+Variabel bisa diisi salah satu saja. Nilai tidak valid (kurang dari 6 karakter, karakter selain huruf/angka/`-`/`_`, nama sistem seperti `admin`/`api`, atau kedua nilai sama) diabaikan disertai peringatan di log. Kosongkan keduanya untuk kembali ke `/admin` dan `/login`.
+
+Fitur ini menyamarkan alamat, bukan pengganti keamanan. Password kuat dan batas percobaan login tetap jadi perlindungan utamanya.
+
+### Catatan produksi
+
+- **Pemeriksaan konfigurasi:** `src/instrumentation.ts` → `src/lib/env-check.ts` berjalan sekali saat server produksi start. Masalah fatal menghentikan start dengan pesan jelas, masalah ringan dicatat sebagai peringatan. Pemeriksaan bisa dilewati dengan `CMS_SKIP_ENV_CHECK=1` (hanya untuk keadaan darurat).
+- **Health check:** `GET /api/health` menjalankan `select 1` ke database dan menjawab `200` atau `503`. Dipakai oleh healthcheck Docker.
+- **Koneksi database lazy:** `db` di `src/db/index.ts` adalah Proxy yang membuka koneksi pada query pertama. `next build` karena itu tidak menyentuh database. Untuk PGlite, koneksi ditutup rapi saat menerima SIGINT/SIGTERM.
+- **Rate limit:** `rateLimit()` sekarang async. Defaultnya memori (benar untuk satu proses). Kalau `UPSTASH_REDIS_REST_URL`/`TOKEN` (atau `KV_REST_API_*`) diisi, counter disimpan di Upstash Redis sehingga berlaku untuk banyak instance (Vercel). Kalau Redis gagal dihubungi, limiter kembali ke memori.
+- **Paket standalone:** `npm run build:standalone` (`scripts/package-standalone.mjs`) menyalin `.next/standalone`, aset statis, `public/`, dan `drizzle/`, membundel `db/migrate.cjs` dan `db/seed.cjs` dengan esbuild, lalu membuat `dist/cms-standalone.tar.gz`. Symlink dari Turbopack disalin sebagai file biasa.
+- **sharp:** `outputFileTracingIncludes` di `next.config.ts` menyertakan seluruh `node_modules/@img` dan `sharp`. Tanpa ini, tracer hanya membawa file `.node` tanpa pustaka libvips, sehingga upload gambar gagal di output standalone (Docker/cPanel).
+- **Seed aman untuk produksi:** di luar localhost, seed menolak password admin bawaan. `SEED_DEMO_CONTENT=false` melewati konten contoh, dan host dari `APP_URL` didaftarkan sebagai domain situs.
+
+## 11. Performa
+
+- Gambar disajikan dalam format WebP dengan `srcset` responsif. `next/font` memuat font secara self-hosted.
+- View artikel dihitung lewat beacon `/api/track`, yang menambah `view_count` dan `site_stats_daily` tanpa menghalangi render.
+- Rate limiter dan cache saat ini berjalan in-memory per proses. Untuk menjalankan beberapa instance, ganti `src/lib/rate-limit.ts` dengan Redis (service-nya sudah disiapkan dalam bentuk komentar di `docker-compose.yml`).
+
+## 12. Batasan yang diketahui
+
+- Sesi login memakai JWT, jadi sesi yang sudah terbuka di perangkat lain tetap aktif sampai kedaluwarsa (7 hari) walaupun kata sandi diganti.
+- Input rule Markdown di Tiptap (misalnya mengetik `## ` lalu spasi) belum terverifikasi lewat otomasi browser. Tombol toolbar dan impor Markdown sudah diuji.
+- Rate limiter in-memory belum dibagi antar instance (lihat bagian 11).
+- Banyak label form belum dihubungkan ke input lewat `htmlFor`. Ini perlu dibenahi untuk aksesibilitas.
+- Tema unggahan hanya bisa mengubah konfigurasi dan CSS, tidak bisa mengubah template (lihat bagian 8).

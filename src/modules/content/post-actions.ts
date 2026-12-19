@@ -1,0 +1,224 @@
+"use server";
+/**
+ * Post server actions: create/update, autosave, delete/trash/restore, bulk
+ * actions and revision restore. Every action validates input with Zod and
+ * enforces RBAC + tenant scoping.
+ */
+import { revalidatePath } from "next/cache";
+import { and, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { postCategories, postRevisions, postTags, posts, tags, categories } from "@/db/schema";
+import { assertPermission, PermissionError, type AdminContext } from "@/lib/rbac";
+import { logActivity } from "@/lib/activity";
+import { sanitizeContent } from "@/lib/sanitize";
+import { slugify, stripHtml, truncate, type ActionResult } from "@/lib/utils";
+import { postInputSchema, zodFieldErrors, type PostInput } from "./schemas";
+import { parseDate, saveRevision, uniqueSlug } from "./helpers";
+
+function fail(e: unknown): ActionResult<never> {
+  if (e instanceof PermissionError) return { ok: false, error: e.message };
+  console.error(e);
+  return { ok: false, error: "Terjadi kesalahan pada server." };
+}
+
+async function loadOwned(ctx: AdminContext, id: string, mode: "edit" | "delete") {
+  const [post] = await db.select().from(posts).where(and(eq(posts.id, id), eq(posts.siteId, ctx.site.id))).limit(1);
+  if (!post) throw new PermissionError("Artikel tidak ditemukan.");
+  const own = post.authorId === ctx.user.id;
+  const ok = mode === "edit" ? ctx.can("posts.edit_any") || (own && ctx.can("posts.edit_own")) : ctx.can("posts.delete_any") || (own && ctx.can("posts.delete_own"));
+  if (!ok) throw new PermissionError("Anda tidak boleh mengubah artikel ini.");
+  // Contributors cannot edit once published.
+  if (mode === "edit" && post.status === "published" && !ctx.can("posts.publish")) throw new PermissionError("Artikel yang sudah terbit hanya dapat diubah editor.");
+  return post;
+}
+
+function revalidatePublic() {
+  revalidatePath("/", "layout");
+}
+
+export async function savePostAction(input: PostInput): Promise<ActionResult<{ id: string; slug: string; status: string }>> {
+  try {
+    const ctx = await assertPermission("posts.create");
+    const parsed = postInputSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "Periksa kembali isian Anda.", fieldErrors: zodFieldErrors(parsed.error) };
+    const v = parsed.data;
+
+    const existing = v.id ? await loadOwned(ctx, v.id, "edit") : null;
+
+    // Status rules: without posts.publish, "publish"-like states become "pending".
+    let status = v.status;
+    if (["published", "scheduled", "private"].includes(status) && !ctx.can("posts.publish")) status = "pending";
+    let publishedAt = parseDate(v.publishedAt) ?? existing?.publishedAt ?? null;
+    if (status === "published") {
+      if (!publishedAt) publishedAt = new Date();
+      if (publishedAt > new Date()) status = "scheduled";
+    }
+    if (status === "scheduled" && (!publishedAt || publishedAt <= new Date())) {
+      if (!publishedAt) return { ok: false, error: "Tentukan tanggal terbit untuk penjadwalan.", fieldErrors: { publishedAt: ["Wajib untuk jadwal"] } };
+      status = "published";
+    }
+
+    const content = sanitizeContent(v.content);
+    const slug = await uniqueSlug(ctx.site.id, v.slug || v.title, existing ? { type: "post", id: existing.id } : undefined);
+    const excerpt = v.excerpt?.trim() || truncate(stripHtml(content), 200);
+    let authorId = existing?.authorId ?? ctx.user.id;
+    if (v.authorId && v.authorId !== authorId && ctx.can("posts.edit_any")) authorId = v.authorId;
+
+    // Only keep categories that belong to this site.
+    const catIds = v.categoryIds.length
+      ? (await db.select({ id: categories.id }).from(categories).where(and(eq(categories.siteId, ctx.site.id), inArray(categories.id, v.categoryIds)))).map((c) => c.id)
+      : [];
+
+    const values = {
+      title: v.title,
+      slug,
+      content,
+      excerpt,
+      status,
+      publishedAt,
+      featuredImageId: v.featuredImageId ?? null,
+      allowComments: v.allowComments,
+      isFeatured: v.isFeatured,
+      authorId,
+      seo: v.seo,
+    };
+
+    const id = await db.transaction(async (tx) => {
+      let postId: string;
+      if (existing) {
+        await tx.update(posts).set({ ...values, deletedAt: null }).where(eq(posts.id, existing.id));
+        postId = existing.id;
+      } else {
+        const [row] = await tx.insert(posts).values({ ...values, siteId: ctx.site.id }).returning({ id: posts.id });
+        postId = row.id;
+      }
+      await tx.delete(postCategories).where(eq(postCategories.postId, postId));
+      if (catIds.length) await tx.insert(postCategories).values(catIds.map((categoryId) => ({ postId, categoryId })));
+
+      await tx.delete(postTags).where(eq(postTags.postId, postId));
+      const tagNames = [...new Set(v.tags.map((t) => t.trim()).filter(Boolean))];
+      for (const name of tagNames) {
+        const tslug = slugify(name);
+        if (!tslug) continue;
+        const [tag] = await tx
+          .insert(tags)
+          .values({ siteId: ctx.site.id, name, slug: tslug })
+          .onConflictDoUpdate({ target: [tags.siteId, tags.slug], set: { slug: tslug } })
+          .returning({ id: tags.id });
+        await tx.insert(postTags).values({ postId, tagId: tag.id }).onConflictDoNothing();
+      }
+      return postId;
+    });
+
+    await saveRevision({ siteId: ctx.site.id, entityType: "post", entityId: id, authorId: ctx.user.id, title: v.title, excerpt, content });
+    await db.delete(postRevisions).where(and(eq(postRevisions.entityId, id), eq(postRevisions.isAutosave, true)));
+    await logActivity({
+      siteId: ctx.site.id,
+      userId: ctx.user.id,
+      action: existing ? "post.updated" : "post.created",
+      entityType: "post",
+      entityId: id,
+      summary: `${existing ? "Memperbarui" : "Membuat"} artikel “${v.title}” (${status})`,
+    });
+    revalidatePublic();
+    revalidatePath("/admin/posts");
+    return { ok: true, data: { id, slug, status }, message: status === "published" ? "Artikel diterbitkan" : status === "scheduled" ? "Artikel dijadwalkan" : "Tersimpan" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Autosave: drafts are updated in place; published posts get an autosave revision. */
+export async function autosavePostAction(id: string, data: { title: string; content: string; excerpt?: string }): Promise<ActionResult> {
+  try {
+    const ctx = await assertPermission("posts.create");
+    const post = await loadOwned(ctx, id, "edit");
+    const content = sanitizeContent(data.content ?? "");
+    const title = (data.title ?? "").slice(0, 250) || post.title;
+    if (post.status === "draft" || post.status === "pending") {
+      await db.update(posts).set({ title, content, excerpt: data.excerpt ?? post.excerpt }).where(eq(posts.id, id));
+    } else {
+      await saveRevision({ siteId: ctx.site.id, entityType: "post", entityId: id, authorId: ctx.user.id, title, content, excerpt: data.excerpt, isAutosave: true });
+    }
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function trashPostsAction(ids: string[]): Promise<ActionResult> {
+  try {
+    const ctx = await assertPermission("posts.create");
+    for (const id of ids) {
+      await loadOwned(ctx, id, "delete");
+      await db.update(posts).set({ status: "trash", deletedAt: new Date() }).where(eq(posts.id, id));
+    }
+    await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "post.trashed", entityType: "post", summary: `Memindahkan ${ids.length} artikel ke tempat sampah` });
+    revalidatePublic();
+    revalidatePath("/admin/posts");
+    return { ok: true, message: `${ids.length} artikel dipindahkan ke tempat sampah` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function restorePostsAction(ids: string[]): Promise<ActionResult> {
+  try {
+    const ctx = await assertPermission("posts.create");
+    for (const id of ids) {
+      await loadOwned(ctx, id, "delete");
+      await db.update(posts).set({ status: "draft", deletedAt: null }).where(eq(posts.id, id));
+    }
+    revalidatePath("/admin/posts");
+    return { ok: true, message: `${ids.length} artikel dipulihkan sebagai draf` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deletePostsPermanentlyAction(ids: string[]): Promise<ActionResult> {
+  try {
+    const ctx = await assertPermission("posts.create");
+    for (const id of ids) {
+      const p = await loadOwned(ctx, id, "delete");
+      if (p.status !== "trash") throw new PermissionError("Hanya artikel di tempat sampah yang dapat dihapus permanen.");
+      await db.delete(postRevisions).where(eq(postRevisions.entityId, id));
+      await db.delete(posts).where(eq(posts.id, id));
+    }
+    await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "post.deleted", entityType: "post", summary: `Menghapus permanen ${ids.length} artikel` });
+    revalidatePath("/admin/posts");
+    return { ok: true, message: "Artikel dihapus permanen" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function bulkStatusAction(ids: string[], status: "draft" | "published"): Promise<ActionResult> {
+  try {
+    const ctx = await assertPermission(status === "published" ? "posts.publish" : "posts.create");
+    for (const id of ids) {
+      const p = await loadOwned(ctx, id, "edit");
+      await db.update(posts).set({ status, publishedAt: status === "published" ? (p.publishedAt ?? new Date()) : p.publishedAt, deletedAt: null }).where(eq(posts.id, id));
+    }
+    await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "post.bulk_status", entityType: "post", summary: `Mengubah status ${ids.length} artikel menjadi ${status}` });
+    revalidatePublic();
+    revalidatePath("/admin/posts");
+    return { ok: true, message: `Status ${ids.length} artikel diperbarui` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function restoreRevisionAction(revisionId: string): Promise<ActionResult<{ title: string; content: string; excerpt: string | null }>> {
+  try {
+    const ctx = await assertPermission("posts.create");
+    const [rev] = await db.select().from(postRevisions).where(and(eq(postRevisions.id, revisionId), eq(postRevisions.siteId, ctx.site.id)));
+    if (!rev) return { ok: false, error: "Revisi tidak ditemukan" };
+    if (rev.entityType === "post") await loadOwned(ctx, rev.entityId, "edit");
+    else if (!ctx.can("pages.manage")) throw new PermissionError("Tidak diizinkan");
+    // Returned to the editor; it becomes the post content on the next save.
+    return { ok: true, data: { title: rev.title, content: rev.content, excerpt: rev.excerpt } };
+  } catch (e) {
+    return fail(e);
+  }
+}

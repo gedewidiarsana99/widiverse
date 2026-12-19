@@ -1,0 +1,9 @@
+node_modules
+.next
+.pglite*
+storage
+.env
+.env.local
+npm-debug.log
+backups
+dist

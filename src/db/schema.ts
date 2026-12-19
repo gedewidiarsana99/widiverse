@@ -1,0 +1,533 @@
+/**
+ * Database schema (PostgreSQL, Drizzle ORM).
+ *
+ * Multi-tenant design: every content table carries `site_id` (the tenant id).
+ * All queries in `src/modules/**` are scoped by site id, so data from one
+ * website never leaks into another. `sites` + `site_domains` map an incoming
+ * Host header to a tenant.
+ */
+import { relations, sql } from "drizzle-orm";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  date,
+} from "drizzle-orm/pg-core";
+
+const timestamps = {
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull()
+    .$onUpdate(() => new Date()),
+};
+
+export const postStatus = pgEnum("post_status", [
+  "draft",
+  "pending",
+  "scheduled",
+  "published",
+  "private",
+  "trash",
+]);
+export const commentStatus = pgEnum("comment_status", ["pending", "approved", "spam", "trash"]);
+
+export type SeoMeta = {
+  title?: string;
+  description?: string;
+  canonical?: string;
+  ogImage?: string;
+  noindex?: boolean;
+  nofollow?: boolean;
+  /** Hide ads on this entry (e.g. sensitive topic). */
+  noAds?: boolean;
+  /** Where an imported entry came from, e.g. "blogger:123" (prevents double imports). */
+  importSource?: string;
+};
+
+/* ------------------------------------------------------------------ */
+/* Tenancy                                                             */
+/* ------------------------------------------------------------------ */
+
+export const sites = pgTable("sites", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  description: text("description"),
+  themeKey: text("theme_key").notNull().default("default"),
+  isDefault: boolean("is_default").notNull().default(false),
+  ...timestamps,
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+});
+
+export const siteDomains = pgTable(
+  "site_domains",
+  {
+    id: serial("id").primaryKey(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    domain: text("domain").notNull(),
+    isPrimary: boolean("is_primary").notNull().default(false),
+  },
+  (t) => [uniqueIndex("site_domains_domain_uq").on(t.domain), index("site_domains_site_idx").on(t.siteId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Users, roles & permissions (RBAC)                                   */
+/* ------------------------------------------------------------------ */
+
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    username: text("username").notNull(),
+    name: text("name").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    bio: text("bio"),
+    avatarUrl: text("avatar_url"),
+    isSuperAdmin: boolean("is_super_admin").notNull().default(false),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    ...timestamps,
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("users_email_uq").on(t.email), uniqueIndex("users_username_uq").on(t.username)],
+);
+
+export const roles = pgTable("roles", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description"),
+  /** Higher = more powerful. Used to stop users from granting roles above their own. */
+  level: integer("level").notNull().default(0),
+});
+
+export const permissions = pgTable("permissions", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  description: text("description"),
+});
+
+export const rolePermissions = pgTable(
+  "role_permissions",
+  {
+    roleId: integer("role_id")
+      .notNull()
+      .references(() => roles.id, { onDelete: "cascade" }),
+    permissionId: integer("permission_id")
+      .notNull()
+      .references(() => permissions.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.roleId, t.permissionId] })],
+);
+
+/** A user's role inside one website (tenant). */
+export const siteMembers = pgTable(
+  "site_members",
+  {
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    roleId: integer("role_id")
+      .notNull()
+      .references(() => roles.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.siteId, t.userId] }), index("site_members_user_idx").on(t.userId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Media                                                               */
+/* ------------------------------------------------------------------ */
+
+export type MediaVariant = { width: number; url: string };
+
+export const media = pgTable(
+  "media",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    uploaderId: uuid("uploader_id").references(() => users.id, { onDelete: "set null" }),
+    filename: text("filename").notNull(),
+    originalName: text("original_name").notNull(),
+    storageKey: text("storage_key").notNull(),
+    url: text("url").notNull(),
+    mimeType: text("mime_type").notNull(),
+    kind: text("kind").notNull(), // image | document | video | audio | other
+    size: integer("size").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    alt: text("alt"),
+    title: text("title"),
+    caption: text("caption"),
+    variants: jsonb("variants").$type<MediaVariant[]>().default([]).notNull(),
+    ...timestamps,
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("media_site_created_idx").on(t.siteId, t.createdAt), index("media_site_kind_idx").on(t.siteId, t.kind)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Content                                                             */
+/* ------------------------------------------------------------------ */
+
+export const posts = pgTable(
+  "posts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => users.id),
+    title: text("title").notNull(),
+    slug: text("slug").notNull(),
+    excerpt: text("excerpt"),
+    content: text("content").notNull().default(""),
+    status: postStatus("status").notNull().default("draft"),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    featuredImageId: uuid("featured_image_id").references(() => media.id, { onDelete: "set null" }),
+    allowComments: boolean("allow_comments").notNull().default(true),
+    isFeatured: boolean("is_featured").notNull().default(false),
+    viewCount: integer("view_count").notNull().default(0),
+    seo: jsonb("seo").$type<SeoMeta>().default({}).notNull(),
+    ...timestamps,
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("posts_site_slug_uq").on(t.siteId, t.slug),
+    index("posts_site_status_pub_idx").on(t.siteId, t.status, t.publishedAt),
+    index("posts_author_idx").on(t.authorId),
+    index("posts_site_views_idx").on(t.siteId, t.viewCount),
+  ],
+);
+
+export const pages = pgTable(
+  "pages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => users.id),
+    parentId: uuid("parent_id"),
+    title: text("title").notNull(),
+    slug: text("slug").notNull(),
+    content: text("content").notNull().default(""),
+    template: text("template").notNull().default("default"), // default | full-width | landing | contact
+    status: postStatus("status").notNull().default("draft"),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    featuredImageId: uuid("featured_image_id").references(() => media.id, { onDelete: "set null" }),
+    menuOrder: integer("menu_order").notNull().default(0),
+    seo: jsonb("seo").$type<SeoMeta>().default({}).notNull(),
+    ...timestamps,
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("pages_site_slug_uq").on(t.siteId, t.slug), index("pages_site_status_idx").on(t.siteId, t.status)],
+);
+
+export const postRevisions = pgTable(
+  "post_revisions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    entityType: text("entity_type").notNull(), // post | page
+    entityId: uuid("entity_id").notNull(),
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    excerpt: text("excerpt"),
+    content: text("content").notNull(),
+    isAutosave: boolean("is_autosave").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("revisions_entity_idx").on(t.entityType, t.entityId, t.createdAt)],
+);
+
+export const categories = pgTable(
+  "categories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id"),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    description: text("description"),
+    imageId: uuid("image_id").references(() => media.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("categories_site_slug_uq").on(t.siteId, t.slug), index("categories_parent_idx").on(t.parentId)],
+);
+
+export const tags = pgTable(
+  "tags",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    description: text("description"),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("tags_site_slug_uq").on(t.siteId, t.slug)],
+);
+
+export const postCategories = pgTable(
+  "post_categories",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => categories.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.categoryId] }), index("post_categories_cat_idx").on(t.categoryId)],
+);
+
+export const postTags = pgTable(
+  "post_tags",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.tagId] }), index("post_tags_tag_idx").on(t.tagId)],
+);
+
+export const comments = pgTable(
+  "comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    authorName: text("author_name").notNull(),
+    authorEmail: text("author_email").notNull(),
+    authorUrl: text("author_url"),
+    content: text("content").notNull(),
+    status: commentStatus("status").notNull().default("pending"),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("comments_site_status_idx").on(t.siteId, t.status, t.createdAt), index("comments_post_idx").on(t.postId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Appearance                                                          */
+/* ------------------------------------------------------------------ */
+
+export const menus = pgTable(
+  "menus",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    location: text("location"), // header | footer | null
+    ...timestamps,
+  },
+  (t) => [index("menus_site_idx").on(t.siteId)],
+);
+
+export const menuItems = pgTable(
+  "menu_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    menuId: uuid("menu_id")
+      .notNull()
+      .references(() => menus.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id"),
+    label: text("label").notNull(),
+    url: text("url").notNull(),
+    openInNewTab: boolean("open_in_new_tab").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (t) => [index("menu_items_menu_idx").on(t.menuId, t.sortOrder)],
+);
+
+export const widgets = pgTable(
+  "widgets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    area: text("area").notNull().default("sidebar"), // sidebar | footer
+    type: text("type").notNull(), // search | recent_posts | popular_posts | categories | social | html | tags
+    title: text("title"),
+    settings: jsonb("settings").$type<Record<string, unknown>>().default({}).notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [index("widgets_site_area_idx").on(t.siteId, t.area, t.sortOrder)],
+);
+
+/** Theme catalogue. Code themes are registered at boot; uploaded themes are declarative (JSON manifests). */
+export const themes = pgTable("themes", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  name: text("name").notNull(),
+  version: text("version").notNull().default("1.0.0"),
+  description: text("description"),
+  author: text("author"),
+  baseTheme: text("base_theme"), // uploaded themes extend a code theme
+  manifest: jsonb("manifest").$type<Record<string, unknown>>().default({}).notNull(),
+  isSystem: boolean("is_system").notNull().default(false),
+  ...timestamps,
+});
+
+export const themeSettings = pgTable(
+  "theme_settings",
+  {
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    themeKey: text("theme_key").notNull(),
+    settings: jsonb("settings").$type<Record<string, unknown>>().default({}).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.siteId, t.themeKey] })],
+);
+
+export const siteSettings = pgTable(
+  "site_settings",
+  {
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    value: jsonb("value").$type<unknown>(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.siteId, t.key] })],
+);
+
+/* ------------------------------------------------------------------ */
+/* SEO, analytics, audit                                               */
+/* ------------------------------------------------------------------ */
+
+export const redirects = pgTable(
+  "redirects",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    source: text("source").notNull(),
+    destination: text("destination").notNull(),
+    statusCode: integer("status_code").notNull().default(301),
+    hits: integer("hits").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("redirects_site_source_uq").on(t.siteId, t.source)],
+);
+
+export const siteStatsDaily = pgTable(
+  "site_stats_daily",
+  {
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    views: integer("views").notNull().default(0),
+    visitors: integer("visitors").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.siteId, t.day] })],
+);
+
+export const activityLogs = pgTable(
+  "activity_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id").references(() => sites.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    action: text("action").notNull(),
+    entityType: text("entity_type"),
+    entityId: text("entity_id"),
+    summary: text("summary"),
+    meta: jsonb("meta").$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`).notNull(),
+  },
+  (t) => [index("activity_site_created_idx").on(t.siteId, t.createdAt)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Relations                                                           */
+/* ------------------------------------------------------------------ */
+
+export const postsRelations = relations(posts, ({ one, many }) => ({
+  author: one(users, { fields: [posts.authorId], references: [users.id] }),
+  featuredImage: one(media, { fields: [posts.featuredImageId], references: [media.id] }),
+  categories: many(postCategories),
+  tags: many(postTags),
+}));
+export const postCategoriesRelations = relations(postCategories, ({ one }) => ({
+  post: one(posts, { fields: [postCategories.postId], references: [posts.id] }),
+  category: one(categories, { fields: [postCategories.categoryId], references: [categories.id] }),
+}));
+export const postTagsRelations = relations(postTags, ({ one }) => ({
+  post: one(posts, { fields: [postTags.postId], references: [posts.id] }),
+  tag: one(tags, { fields: [postTags.tagId], references: [tags.id] }),
+}));
+export const pagesRelations = relations(pages, ({ one }) => ({
+  author: one(users, { fields: [pages.authorId], references: [users.id] }),
+  featuredImage: one(media, { fields: [pages.featuredImageId], references: [media.id] }),
+}));
+export const categoriesRelations = relations(categories, ({ one }) => ({
+  image: one(media, { fields: [categories.imageId], references: [media.id] }),
+}));
+export const commentsRelations = relations(comments, ({ one }) => ({
+  post: one(posts, { fields: [comments.postId], references: [posts.id] }),
+}));
+export const menusRelations = relations(menus, ({ many }) => ({ items: many(menuItems) }));
+export const menuItemsRelations = relations(menuItems, ({ one }) => ({
+  menu: one(menus, { fields: [menuItems.menuId], references: [menus.id] }),
+}));
+export const activityRelations = relations(activityLogs, ({ one }) => ({
+  user: one(users, { fields: [activityLogs.userId], references: [users.id] }),
+}));
+export const siteMembersRelations = relations(siteMembers, ({ one }) => ({
+  user: one(users, { fields: [siteMembers.userId], references: [users.id] }),
+  role: one(roles, { fields: [siteMembers.roleId], references: [roles.id] }),
+  site: one(sites, { fields: [siteMembers.siteId], references: [sites.id] }),
+}));
+export const sitesRelations = relations(sites, ({ many }) => ({ domains: many(siteDomains) }));
+export const siteDomainsRelations = relations(siteDomains, ({ one }) => ({
+  site: one(sites, { fields: [siteDomains.siteId], references: [sites.id] }),
+}));

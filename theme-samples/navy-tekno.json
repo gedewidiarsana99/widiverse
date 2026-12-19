@@ -1,0 +1,23 @@
+{
+  "key": "navy-tekno",
+  "name": "Navy Tekno",
+  "version": "1.0.0",
+  "description": "Blog teknologi bernuansa navy gelap: aksen biru, judul serif, kartu artikel dalam grid tanpa sidebar.",
+  "author": "Modern CMS",
+  "baseTheme": "default",
+  "defaults": {
+    "primaryColor": "#2563eb",
+    "accentColor": "#60a5fa",
+    "bodyFont": "inter",
+    "headingFont": "serif",
+    "baseFontSize": 16,
+    "headerStyle": "simple",
+    "stickyHeader": true,
+    "showSearchInHeader": true,
+    "homepageLayout": "grid",
+    "sidebar": "none",
+    "footerText": "",
+    "showPoweredBy": false,
+    "customCss": ":root{--radius:1rem}\n:root:not(.dark){--background:#f8fafc;--surface:#ffffff;--border:#e2e8f0}\n.dark{--background:#0b1220;--foreground:#cbd5e1;--muted:#111a2e;--muted-foreground:#94a3b8;--surface:#0f172a;--border:#1e293b}\n.dark .theme-root{--primary:#3b82f6}\n.dark .theme-root h1,.dark .theme-root h2,.dark .theme-root h3{color:#f1f5f9}\n.theme-root h1,.theme-root h2{font-weight:600;letter-spacing:-0.02em}\n.theme-root section.rounded-2xl{text-align:center;padding-block:4.5rem;background-color:transparent;background-image:radial-gradient(color-mix(in srgb,var(--primary) 25%,transparent) 1px,transparent 1px),radial-gradient(ellipse at top,color-mix(in srgb,var(--primary) 20%,transparent),transparent 70%);background-size:22px 22px,100% 100%}\n.theme-root section.rounded-2xl h1{font-size:clamp(2.25rem,5vw,3.25rem);line-height:1.1}\n.theme-root section.rounded-2xl p{margin-inline:auto}\n.theme-root article.group.flex-col{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;padding-bottom:1.25rem;transition:transform .2s,border-color .2s,box-shadow .2s}\n.theme-root article.group.flex-col:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--primary) 55%,var(--border));box-shadow:0 12px 32px -16px color-mix(in srgb,var(--primary) 45%,transparent)}\n.theme-root article.group.flex-col>a:first-child{border-radius:0}\n.theme-root article.group.flex-col>*:not(:first-child){padding-inline:1.25rem}"
+  }
+}
