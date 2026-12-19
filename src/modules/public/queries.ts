@@ -302,6 +302,7 @@ export const getSiteContext = cache(async (site: PublicSite): Promise<SiteContex
     name: settings.general.siteName,
     tagline: settings.general.tagline,
     logoUrl: settings.general.logoUrl,
+    logoDarkUrl: settings.general.logoDarkUrl,
     baseUrl: settings.general.siteUrl || site.baseUrl,
     language: settings.general.language,
     dateFormat: settings.general.dateFormat,

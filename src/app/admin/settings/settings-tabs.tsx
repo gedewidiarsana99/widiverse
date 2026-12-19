@@ -19,7 +19,7 @@ export function SettingsTabs({ settings, pages, categories, canCode, canSeo }: {
   const groups: { key: SettingsGroup; label: string; fields: FieldDef[]; hidden?: boolean; note?: string }[] = [
     { key: "general", label: "Umum", fields: [
       { name: "siteName", label: "Nama website" }, { name: "tagline", label: "Deskripsi / tagline" }, { name: "siteUrl", label: "URL website", hint: "mis. https://contoh.com — dipakai untuk canonical, sitemap & RSS" },
-      { name: "logoUrl", label: "Logo", type: "image" }, { name: "faviconUrl", label: "Favicon", type: "image" },
+      { name: "logoUrl", label: "Logo", type: "image", hint: "Dipakai di mode terang (dan di mode gelap kalau logo mode gelap kosong)" }, { name: "logoDarkUrl", label: "Logo mode gelap (opsional)", type: "image", hint: "Versi untuk latar gelap, mis. tulisan putih. Berganti otomatis saat pengunjung memakai mode gelap" }, { name: "faviconUrl", label: "Favicon", type: "image" },
       { name: "timezone", label: "Zona waktu", type: "select", options: TIMEZONES.map((t) => [t, t]) },
       { name: "language", label: "Bahasa", type: "select", options: [["id", "Bahasa Indonesia"], ["en", "English"]] },
       { name: "dateFormat", label: "Format tanggal", type: "select", options: [["d MMMM yyyy", "19 Desember 2026"], ["dd/MM/yyyy", "19/12/2026"], ["MMMM d, yyyy", "Desember 19, 2026"], ["yyyy-MM-dd", "2026-12-19"]] },

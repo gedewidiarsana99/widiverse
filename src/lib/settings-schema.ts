@@ -14,6 +14,8 @@ export const settingsSchemas = {
     tagline: z.string().max(300).default(""),
     siteUrl: optionalUrl,
     logoUrl: z.string().max(500).default(""),
+    // Optional logo shown in dark mode (e.g. white text). Empty = use logoUrl in both modes.
+    logoDarkUrl: z.string().max(500).default(""),
     faviconUrl: z.string().max(500).default(""),
     timezone: z.string().default("Asia/Jakarta"),
     language: z.string().default("id"),

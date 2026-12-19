@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Calendar, Clock, FileText, Info, Mail, Network, 
 import type { Crumb, PostCardData, SiteContext } from "../types";
 import { Img } from "../shared/parts";
 import { catVisual } from "./visual";
+import { SiteLogoImage } from "@/components/site/site-logo";
 
 /* ---------------- helpers ---------------- */
 
@@ -53,10 +54,7 @@ export function Crumbs({ items }: { items: Crumb[] }) {
 }
 
 export function Logo({ site }: { site: SiteContext }) {
-  if (site.logoUrl) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={site.logoUrl} alt={site.name} className="h-8 w-auto" />;
-  }
+  if (site.logoUrl || site.logoDarkUrl) return <SiteLogoImage site={site} />;
   const words = site.name.trim().split(/\s+/);
   let a = words[0], b = words.slice(1).join(" ");
   if (!b) { const m = a.match(/^(.+?)([A-Z][a-z0-9]+)$/); if (m) { a = m[1]; b = m[2]; } }

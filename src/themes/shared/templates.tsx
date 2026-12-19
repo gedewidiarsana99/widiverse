@@ -6,12 +6,12 @@ import { Breadcrumbs, CategoryPills, formatDate, Img, Pager, PostsList, SocialLi
 import { DesktopNav, MobileNav, ThemeToggle } from "./client";
 import { readingTime } from "@/lib/utils";
 import { ListingAds } from "@/components/site/ad-slot";
+import { SiteLogoImage } from "@/components/site/site-logo";
 
 export function SiteHeader({ site, variant = "simple" }: { site: SiteContext; variant?: "simple" | "centered" }) {
   const c = site.config;
-  const logo = site.logoUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={site.logoUrl} alt={site.name} className="h-8 w-auto" />
+  const logo = site.logoUrl || site.logoDarkUrl ? (
+    <SiteLogoImage site={site} />
   ) : (
     <span className="t-heading text-xl font-extrabold tracking-tight">{site.name}</span>
   );

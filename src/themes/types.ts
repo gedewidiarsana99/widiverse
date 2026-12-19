@@ -83,6 +83,8 @@ export type SiteContext = {
   name: string;
   tagline: string;
   logoUrl: string;
+  /** Dark-mode variant of the logo; empty = logoUrl is used in both modes. */
+  logoDarkUrl: string;
   baseUrl: string;
   language: string;
   dateFormat: string;
