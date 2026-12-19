@@ -9,6 +9,7 @@
  *   .next/, node_modules/   traced runtime files (no npm install needed)
  *   public/, drizzle/       static files and SQL migrations
  *   db/migrate.cjs, db/seed.cjs   database setup: node db/migrate.cjs && node db/seed.cjs
+ *   db/reset-password.cjs         reset a password from the terminal: node db/reset-password.cjs
  *
  * Native modules (sharp) are copied for the OS that ran the build, so build on
  * Linux x64 for a Linux server (WSL, a Linux PC, or the GitHub Actions workflow).
@@ -41,7 +42,7 @@ copyFileSync(join(root, ".env.example"), join(out, ".env.example"));
 
 // Plain-JS database scripts (no tsx / dev dependencies needed on the server).
 await build({
-  entryPoints: { migrate: "src/db/migrate.ts", seed: "src/db/seed.ts" },
+  entryPoints: { migrate: "src/db/migrate.ts", seed: "src/db/seed.ts", "reset-password": "src/db/reset-password.ts" },
   outdir: join(out, "db"),
   outExtension: { ".js": ".cjs" },
   bundle: true,

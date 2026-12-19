@@ -279,6 +279,7 @@ Vercel tidak punya disk permanen, jadi CMS butuh tiga layanan tambahan. Semuanya
 | Upload gambar gagal (error 500) | Paket di-build di OS yang berbeda dengan server. Build ulang di Linux (GitHub Actions/WSL). |
 | `/api/health` berisi `"db":"down"` | `DATABASE_URL` salah, database mati, atau user tidak punya akses. |
 | Gambar hilang setelah update di cPanel | `UPLOAD_DIR` masih di dalam folder aplikasi. Pindahkan ke folder di luar folder aplikasi. |
+| Lupa password admin dan email belum disetel | Di Terminal (folder aplikasi): `node db/reset-password.cjs`, lalu ketik email/username dan password baru dua kali. |
 | Dev lokal: `PGlite failed to initialize properly` | Folder `.pglite` rusak karena proses dev dimatikan paksa saat sedang menulis (termasuk saat Next.js me-restart dirinya setelah `next.config.ts` diubah). Hentikan dev server dengan **Ctrl+C**, jangan ditutup paksa. Ini salah satu alasan PGlite tidak dipakai di produksi. |
 
 ## Memasang Google AdSense

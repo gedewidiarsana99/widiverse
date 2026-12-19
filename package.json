@@ -11,6 +11,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
+    "db:reset-password": "tsx src/db/reset-password.ts",
     "db:setup": "npm run db:migrate && npm run db:seed",
     "build:standalone": "next build && node scripts/package-standalone.mjs",
     "package:standalone": "node scripts/package-standalone.mjs"

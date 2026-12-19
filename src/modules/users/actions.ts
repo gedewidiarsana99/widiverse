@@ -106,6 +106,7 @@ const profileSchema = z.object({
   bio: z.string().max(1000).default(""),
   currentPassword: z.string().optional().default(""),
   newPassword: z.union([z.literal(""), password]).optional().default(""),
+  confirmPassword: z.string().optional().default(""),
 });
 
 export async function updateProfileAction(input: z.input<typeof profileSchema>): Promise<ActionResult> {
@@ -114,13 +115,14 @@ export async function updateProfileAction(input: z.input<typeof profileSchema>):
     const v = profileSchema.parse(input);
     const patch: Partial<typeof users.$inferInsert> = { name: sanitizePlain(v.name), bio: v.bio };
     if (v.newPassword) {
+      if (v.confirmPassword !== v.newPassword) return { ok: false, error: "Ulangi kata sandi baru tidak sama", fieldErrors: { confirmPassword: ["Tidak sama"] } };
       const [u] = await db.select().from(users).where(eq(users.id, ctx.user.id));
       if (!(await bcrypt.compare(v.currentPassword, u.passwordHash))) return { ok: false, error: "Kata sandi saat ini salah", fieldErrors: { currentPassword: ["Salah"] } };
       patch.passwordHash = await bcrypt.hash(v.newPassword, 12);
     }
     await db.update(users).set(patch).where(eq(users.id, ctx.user.id));
     revalidatePath("/admin", "layout");
-    return { ok: true, message: "Profil diperbarui" };
+    return { ok: true, message: v.newPassword ? "Profil dan kata sandi diperbarui. Pakai kata sandi baru saat login berikutnya." : "Profil diperbarui" };
   } catch (e) {
     return err(e);
   }

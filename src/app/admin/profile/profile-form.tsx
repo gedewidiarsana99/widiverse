@@ -9,14 +9,14 @@ import { Field, Input, Textarea } from "@/components/ui/input";
 import { updateProfileAction } from "@/modules/users/actions";
 import { AvatarEditor } from "@/components/admin/avatar-editor";
 
-type F = { name: string; bio: string; currentPassword: string; newPassword: string };
+type F = { name: string; bio: string; currentPassword: string; newPassword: string; confirmPassword: string };
 
 export function ProfileForm({ initial, avatarUrl }: { initial: { name: string; bio: string }; avatarUrl: string | null }) {
   const [pending, start] = useTransition();
-  const form = useForm<F>({ defaultValues: { ...initial, currentPassword: "", newPassword: "" } });
+  const form = useForm<F>({ defaultValues: { ...initial, currentPassword: "", newPassword: "", confirmPassword: "" } });
   const submit = form.handleSubmit((v) => start(async () => {
     const r = await updateProfileAction(v);
-    if (r.ok) { toast.success(r.message); form.resetField("currentPassword"); form.resetField("newPassword"); } else toast.error(r.error);
+    if (r.ok) { toast.success(r.message); form.resetField("currentPassword"); form.resetField("newPassword"); form.resetField("confirmPassword"); } else toast.error(r.error);
   }));
   return (
     <form onSubmit={submit} className="grid max-w-4xl gap-6 lg:grid-cols-2">
@@ -39,6 +39,9 @@ export function ProfileForm({ initial, avatarUrl }: { initial: { name: string; b
         <CardContent className="space-y-3">
           <Field label="Kata sandi saat ini"><Input type="password" autoComplete="current-password" {...form.register("currentPassword")} /></Field>
           <Field label="Kata sandi baru" hint="Min. 8 karakter, huruf dan angka"><Input type="password" autoComplete="new-password" {...form.register("newPassword")} /></Field>
+          <Field label="Ulangi kata sandi baru" error={form.formState.errors.confirmPassword?.message}>
+            <Input type="password" autoComplete="new-password" {...form.register("confirmPassword", { validate: (v, all) => !all.newPassword || v === all.newPassword || "Tidak sama dengan kata sandi baru" })} />
+          </Field>
         </CardContent>
       </Card>
       <div><Button disabled={pending}>{pending && <Loader2 className="animate-spin" />} Simpan profil</Button></div>
