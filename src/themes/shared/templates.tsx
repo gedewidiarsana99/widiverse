@@ -1,4 +1,5 @@
 /** Default templates (header, footer, single, page, listing…) used by bundled themes. */
+import { ContactCard } from "@/components/site/contact-card";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import type { AuthorProps, CategoriesIndexProps, ListingProps, SinglePageProps, SinglePostProps, SiteContext } from "../types";
@@ -125,6 +126,7 @@ export function SinglePage({ site, page, breadcrumbs }: SinglePageProps) {
         )}
         {page.featuredImage && <Img img={page.featuredImage} priority className="mb-8 w-full rounded-2xl object-cover" />}
         <div className="prose-cms" dangerouslySetInnerHTML={{ __html: page.contentHtml }} />
+        {page.template === "contact" && <ContactCard site={site} />}
       </article>
     </WithSidebar>
   );

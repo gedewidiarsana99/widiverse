@@ -107,7 +107,7 @@ export function PageEditor(props: Props) {
                 <option value="default">Default (dengan sidebar)</option>
                 <option value="full-width">Lebar penuh</option>
                 <option value="landing">Landing (tanpa judul)</option>
-                <option value="contact">Kontak (dengan formulir)</option>
+                <option value="contact">Kontak (dengan kartu email &amp; sosial media)</option>
               </Select>
             </Field>
             <Field label="Halaman induk">

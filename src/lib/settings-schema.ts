@@ -16,6 +16,8 @@ export const settingsSchemas = {
     logoUrl: z.string().max(500).default(""),
     // Optional logo shown in dark mode (e.g. white text). Empty = use logoUrl in both modes.
     logoDarkUrl: z.string().max(500).default(""),
+    // Shown as the email button on pages that use the "Kontak" template.
+    contactEmail: z.union([z.literal(""), z.email("Email tidak valid")]).default(""),
     faviconUrl: z.string().max(500).default(""),
     timezone: z.string().default("Asia/Jakarta"),
     language: z.string().default("id"),

@@ -3,6 +3,7 @@
  * 3-column card grid, search palette (⌘K), sticky table of contents,
  * category index and a rich footer.
  */
+import { ContactCard } from "@/components/site/contact-card";
 import Link from "next/link";
 import { ArrowDown, ArrowLeft, ArrowRight, ChevronRight, Search } from "lucide-react";
 import type { ListingProps, SiteContext, ThemeModule } from "../types";
@@ -293,7 +294,7 @@ const theme: ThemeModule = {
     );
   },
 
-  Page: ({ page, breadcrumbs }) => {
+  Page: ({ site, page, breadcrumbs }) => {
     const wide = page.template === "full-width" || page.template === "landing";
     return (
       <Container className="pt-8">
@@ -306,6 +307,7 @@ const theme: ThemeModule = {
           )}
           {page.featuredImage && <Img img={page.featuredImage} priority className="mt-8 w-full rounded-2xl border border-[var(--tk-line)] object-cover" />}
           <div className="prose-cms mt-8" dangerouslySetInnerHTML={{ __html: page.contentHtml }} />
+          {page.template === "contact" && <ContactCard site={site} />}
         </article>
       </Container>
     );
