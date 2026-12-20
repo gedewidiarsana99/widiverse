@@ -3,6 +3,7 @@
  * 3-column card grid, search palette (⌘K), sticky table of contents,
  * category index and a rich footer.
  */
+import { BackHome } from "@/components/site/back-home";
 import { ContactCard } from "@/components/site/contact-card";
 import Link from "next/link";
 import { ArrowDown, ArrowLeft, ArrowRight, ChevronRight, Search } from "lucide-react";
@@ -285,9 +286,7 @@ const theme: ThemeModule = {
               )}
             </article>
             <div className="tk-comments">{comments}</div>
-            <div className="mt-12 border-t border-[var(--tk-line)] pt-6">
-              <Link href="/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--tk-link)] hover:underline"><ArrowLeft className="size-4" /> Kembali ke beranda</Link>
-            </div>
+            <BackHome />
           </div>
         </div>
       </Container>
@@ -308,6 +307,7 @@ const theme: ThemeModule = {
           {page.featuredImage && <Img img={page.featuredImage} priority className="mt-8 w-full rounded-2xl border border-[var(--tk-line)] object-cover" />}
           <div className="prose-cms mt-8" dangerouslySetInnerHTML={{ __html: page.contentHtml }} />
           {page.template === "contact" && <ContactCard site={site} />}
+          {page.template !== "landing" && <BackHome />}
         </article>
       </Container>
     );

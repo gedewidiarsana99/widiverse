@@ -179,3 +179,16 @@
   transition: border-color .15s, color .15s;
 }
 .contact-card__link:hover { border-color: var(--cc-accent); color: color-mix(in srgb, var(--cc-accent) 80%, currentColor); }
+
+/* "Kembali ke beranda" at the end of posts and pages (src/components/site/back-home.tsx). */
+.back-home-wrap { margin-top: 3rem; padding-top: 1.75rem; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.back-home {
+  --bh-accent: var(--tk-link, var(--primary));
+  display: inline-flex; align-items: center; gap: .5rem;
+  padding: .6rem 1.15rem; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 9999px;
+  font-size: .875rem; font-weight: 600; text-decoration: none; color: inherit;
+  transition: border-color .15s, color .15s, background-color .15s;
+}
+.back-home:hover { border-color: var(--bh-accent); color: var(--bh-accent); background: color-mix(in srgb, var(--bh-accent) 8%, transparent); }
+.back-home svg { transition: transform .15s; }
+.back-home:hover svg { transform: translateX(-3px); }

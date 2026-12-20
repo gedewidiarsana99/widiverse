@@ -1,4 +1,5 @@
 /** Default templates (header, footer, single, page, listing…) used by bundled themes. */
+import { BackHome } from "@/components/site/back-home";
 import { ContactCard } from "@/components/site/contact-card";
 import Link from "next/link";
 import { Search } from "lucide-react";
@@ -109,6 +110,7 @@ export function SinglePost({ site, post, related, breadcrumbs, comments, wide }:
         </section>
       )}
       {comments}
+      <BackHome />
     </WithSidebar>
   );
 }
@@ -127,6 +129,7 @@ export function SinglePage({ site, page, breadcrumbs }: SinglePageProps) {
         {page.featuredImage && <Img img={page.featuredImage} priority className="mb-8 w-full rounded-2xl object-cover" />}
         <div className="prose-cms" dangerouslySetInnerHTML={{ __html: page.contentHtml }} />
         {page.template === "contact" && <ContactCard site={site} />}
+        {page.template !== "landing" && <BackHome />}
       </article>
     </WithSidebar>
   );
