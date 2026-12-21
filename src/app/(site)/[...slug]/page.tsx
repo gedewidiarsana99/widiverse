@@ -52,11 +52,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (r.kind === "page") {
     const p = r.page.page;
-    return buildMetadata({ site: r.site, title: p.title, description: truncate(stripHtml(p.content), 160), path: `/${p.slug}`, seo: p.seo, image: r.page.image?.url });
+    return buildMetadata({ site: r.site, title: p.title, description: truncate(stripHtml(p.content), 160), path: `/${p.slug}`, seo: p.seo, image: r.page.image?.url, language: p.language, translations: Object.fromEntries(r.page.translations.map((t) => [t.language, t.url])) });
   }
   const { post, url, image, author, tags } = r.post;
   return buildMetadata({
     site: r.site, title: post.title, description: post.excerpt || truncate(stripHtml(post.content), 160), path: url, seo: post.seo, image: image?.url,
+    language: post.language, translations: Object.fromEntries(r.post.translations.map((t) => [t.language, t.url])),
     type: "article", publishedTime: post.publishedAt, modifiedTime: post.updatedAt, authors: author ? [author.name] : [], tags: tags.map((t) => t.name),
   });
 }

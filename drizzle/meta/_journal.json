@@ -57,6 +57,13 @@
       "when": 1797835472259,
       "tag": "0007_reusable_blocks",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797835712198,
+      "tag": "0008_multilingual",
+      "breakpoints": true
     }
   ]
 }

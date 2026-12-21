@@ -21,6 +21,9 @@ type Input = {
   authors?: string[];
   tags?: string[];
   noindex?: boolean;
+  /** Content language and its translations (code → path or URL), for hreflang. */
+  language?: string | null;
+  translations?: Record<string, string>;
 };
 
 export async function buildMetadata(i: Input): Promise<Metadata> {
@@ -36,7 +39,13 @@ export async function buildMetadata(i: Input): Promise<Metadata> {
   return {
     title: { absolute: title },
     description,
-    alternates: { canonical, types: { "application/rss+xml": `${base}/feed.xml` } },
+    alternates: {
+      canonical,
+      types: { "application/rss+xml": `${base}/feed.xml` },
+      ...(i.translations && Object.keys(i.translations).length
+        ? { languages: Object.fromEntries(Object.entries({ [i.language || s.general.language]: i.path, ...i.translations }).map(([k, v]) => [k, v.startsWith("http") ? v : base + v])) }
+        : {}),
+    },
     robots: { index: !noindex, follow: !(i.seo?.nofollow || s.reading.discourageSearchEngines) },
     openGraph: {
       type: i.type ?? "website",
@@ -44,12 +53,17 @@ export async function buildMetadata(i: Input): Promise<Metadata> {
       description,
       url: canonical,
       siteName: s.general.siteName,
-      locale: s.general.language === "en" ? "en_US" : "id_ID",
+      locale: ogLocale(i.language || s.general.language),
       images: image ? [{ url: image }] : undefined,
       ...(i.type === "article" ? { publishedTime: i.publishedTime?.toISOString(), modifiedTime: i.modifiedTime?.toISOString(), authors: i.authors, tags: i.tags } : {}),
     },
     twitter: { card: image ? "summary_large_image" : "summary", title: rawTitle || title, description, images: image ? [image] : undefined, site: s.seo.twitterHandle || undefined },
   };
+}
+
+function ogLocale(lang: string) {
+  const map: Record<string, string> = { id: "id_ID", en: "en_US", ms: "ms_MY", jv: "jv_ID", ja: "ja_JP", ko: "ko_KR", zh: "zh_CN", ar: "ar_AR", fr: "fr_FR", de: "de_DE", es: "es_ES", nl: "nl_NL", pt: "pt_PT" };
+  return map[lang] ?? lang.replace("-", "_");
 }
 
 /** Before showing a 404, honour a matching redirect from the Redirect Manager. */

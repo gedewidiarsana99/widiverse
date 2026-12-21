@@ -7,6 +7,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { postNotes, users } from "@/db/schema";
 import { coAuthorsOf, listReviewers } from "@/modules/content/editorial";
+import { translationPanelData } from "@/modules/content/translations";
 import { PostEditor } from "../post-editor";
 
 export const metadata = { title: "Edit Artikel" };
@@ -32,7 +33,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ id: s
       initial={{
         id: post.id, title: post.title, slug: post.slug, content: post.content, excerpt: post.excerpt ?? "", status: post.status === "trash" ? "draft" : post.status,
         publishedAt: post.publishedAt?.toISOString() ?? null, categoryIds: data.categoryIds, tags: data.tags, allowComments: post.allowComments,
-        isFeatured: post.isFeatured, authorId: post.authorId, assigneeId: post.assigneeId, coAuthorIds: coAuthors.map((c) => c.id),
+        isFeatured: post.isFeatured, authorId: post.authorId, assigneeId: post.assigneeId, coAuthorIds: coAuthors.map((c) => c.id), language: post.language,
         seo: { title: "", description: "", canonical: "", ogImage: "", noindex: false, nofollow: false, ...post.seo },
       }}
       featuredImage={data.featuredImage}
@@ -48,6 +49,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ id: s
       autosaveSeconds={settings.writing.autosaveSeconds}
       siteUrl={await getPublicBaseUrl(ctx.site.id)}
       permalink={settings.writing.permalinkStructure}
+      translations={await translationPanelData("post", ctx.site.id, post.id, post.translationGroup)}
     />
   );
 }

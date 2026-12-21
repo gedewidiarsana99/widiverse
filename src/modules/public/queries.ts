@@ -16,6 +16,7 @@ import { getAdminContext } from "@/lib/rbac";
 import { themeConfigSchema, type CategoryInfo, type SiteDirectory, type MenuLink, type PostCardData, type SiteContext, type ThemeConfig, type WidgetData } from "@/themes/types";
 import { THEME_MANIFESTS } from "@/themes/manifests";
 import { getBlockHtml } from "@/modules/blocks/service";
+import { listTranslations } from "@/modules/content/translations";
 
 export const THEME_PREVIEW_COOKIE = "cms_theme_preview";
 
@@ -132,6 +133,7 @@ export async function getPublishedPost(siteId: string, slug: string, opts: { inc
     categories: cats,
     tags: tagRows,
     url: postPath(post, settings.writing.permalinkStructure),
+    translations: settings.languages.enabled ? await listTranslations("post", siteId, post.translationGroup, post.id) : [],
   };
 }
 
@@ -230,7 +232,9 @@ export async function getPublishedPage(siteId: string, slug: string, opts: { inc
   if (!page) return null;
   const [img] = page.featuredImageId ? await db.select().from(media).where(eq(media.id, page.featuredImageId)) : [];
   const [parent] = page.parentId ? await db.select({ title: pages.title, slug: pages.slug }).from(pages).where(eq(pages.id, page.parentId)) : [];
-  return { page, image: img ?? null, parent: parent ?? null };
+  const { languages } = await getSettings(siteId);
+  const translations = languages.enabled ? await listTranslations("page", siteId, page.translationGroup, page.id) : [];
+  return { page, image: img ?? null, parent: parent ?? null, translations };
 }
 
 /* ---------------- Site context (layout data) ---------------- */

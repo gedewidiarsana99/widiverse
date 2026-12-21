@@ -6,6 +6,7 @@
  */
 import { revalidatePath } from "next/cache";
 import { dispatchWebhook } from "@/lib/webhooks";
+import { cleanLanguage, resolveTranslationGroup } from "./translations";
 import { after } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { notify } from "@/modules/notifications/service";
@@ -95,6 +96,8 @@ export async function savePostAction(input: PostInput): Promise<ActionResult<{ i
       authorId,
       assigneeId,
       seo: v.seo,
+      language: await cleanLanguage(ctx.site.id, v.language, existing?.language ?? null),
+      translationGroup: await resolveTranslationGroup("post", ctx.site.id, existing?.id, existing?.translationGroup ?? null, v.translationOf),
     };
 
     const id = await db.transaction(async (tx) => {

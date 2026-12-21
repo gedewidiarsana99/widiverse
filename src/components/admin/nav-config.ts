@@ -46,6 +46,7 @@ export const ADMIN_NAV: NavGroup[] = [
       { label: "SEO & Redirect", href: "/admin/seo", icon: "Search", permission: "seo.manage" },
       { label: "Pengaturan", href: "/admin/settings", icon: "Settings", permission: "settings.manage" },
       { label: "Plugin", href: "/admin/plugins", icon: "Puzzle", permission: "settings.manage" },
+      { label: "Bahasa", href: "/admin/languages", icon: "Languages", permission: "settings.manage" },
       { label: "Backup & Restore", href: "/admin/backup", icon: "DatabaseBackup", permission: "settings.manage" },
       { label: "Log Aktivitas", href: "/admin/activity", icon: "History", permission: "settings.manage" },
       { label: "Website", href: "/admin/sites", icon: "Globe", permission: "sites.manage" },

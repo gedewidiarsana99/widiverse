@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/input";
 import { RichTextEditor } from "@/components/editor/rich-text-editor";
 import { FeaturedImageBox, Panel, RevisionsList, SeoPanel, toLocalInput, type ImageRef } from "@/components/admin/editor-panels";
+import { TranslationPanel, type TranslationData } from "@/components/admin/translation-panel";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { postInputSchema, type PostInput } from "@/modules/content/schemas";
 import { autosavePostAction, restoreRevisionAction, savePostAction, trashPostsAction } from "@/modules/content/post-actions";
@@ -34,6 +35,7 @@ type Props = {
   autosaveSeconds: number;
   siteUrl: string;
   permalink: PermalinkStructure;
+  translations: TranslationData | null;
 };
 
 export function PostEditor(props: Props) {
@@ -54,6 +56,8 @@ export function PostEditor(props: Props) {
   const slug = useWatch({ control, name: "slug" }) ?? "";
   const publishedAt = useWatch({ control, name: "publishedAt" });
   const mainAuthorId = useWatch({ control, name: "authorId" });
+  const language = useWatch({ control, name: "language" });
+  const translationOf = useWatch({ control, name: "translationOf" });
 
   // auto slug from title for new posts
   useEffect(() => {
@@ -212,6 +216,16 @@ export function PostEditor(props: Props) {
             )}
             {postId && <Button type="button" variant="ghost" size="sm" className="w-full text-destructive" onClick={trash}><Trash2 /> Pindahkan ke sampah</Button>}
           </Panel>
+
+          {props.translations && (
+            <Panel title="Bahasa">
+              <TranslationPanel
+                kind="posts" id={postId} data={props.translations}
+                language={language} onLanguage={(v) => setValue("language", v, { shouldDirty: true })}
+                translationOf={translationOf} onTranslationOf={(v) => setValue("translationOf", v, { shouldDirty: true })}
+              />
+            </Panel>
+          )}
 
           <Panel title="Redaksi">
             <Field label="Reviewer" hint="Editor yang diminta memeriksa artikel ini. Ia mendapat notifikasi.">

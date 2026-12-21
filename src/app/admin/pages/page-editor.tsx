@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { RichTextEditor } from "@/components/editor/rich-text-editor";
 import { FeaturedImageBox, Panel, RevisionsList, SeoPanel, toLocalInput, type ImageRef } from "@/components/admin/editor-panels";
+import { TranslationPanel, type TranslationData } from "@/components/admin/translation-panel";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { pageInputSchema, type PageInput } from "@/modules/content/schemas";
 import { autosavePageAction, deletePagesAction, savePageAction } from "@/modules/content/page-actions";
@@ -23,6 +24,7 @@ type Props = {
   parents: { id: string; title: string }[];
   revisions: { id: string; title: string; createdAt: Date; isAutosave: boolean; authorName: string | null }[];
   siteUrl: string;
+  translations: TranslationData | null;
 };
 
 export function PageEditor(props: Props) {
@@ -39,6 +41,8 @@ export function PageEditor(props: Props) {
   const content = useWatch({ control, name: "content" }) ?? "";
   const slug = useWatch({ control, name: "slug" }) ?? "";
   const publishedAt = useWatch({ control, name: "publishedAt" });
+  const language = useWatch({ control, name: "language" });
+  const translationOf = useWatch({ control, name: "translationOf" });
 
   useEffect(() => { if (!slugTouched) setValue("slug", slugify(title ?? "")); }, [title, slugTouched, setValue]);
   useEffect(() => {
@@ -119,6 +123,15 @@ export function PageEditor(props: Props) {
             </Field>
             <Field label="Urutan"><Input type="number" {...register("menuOrder", { valueAsNumber: true })} /></Field>
           </Panel>
+          {props.translations && (
+            <Panel title="Bahasa">
+              <TranslationPanel
+                kind="pages" id={pageId} data={props.translations}
+                language={language} onLanguage={(v) => setValue("language", v, { shouldDirty: true })}
+                translationOf={translationOf} onTranslationOf={(v) => setValue("translationOf", v, { shouldDirty: true })}
+              />
+            </Panel>
+          )}
           <Panel title="Gambar unggulan"><FeaturedImageBox value={featured} onChange={setFeatured} /></Panel>
           {pageId && <Panel title={`Revisi (${props.revisions.length})`} defaultOpen={false}><RevisionsList revisions={props.revisions} onRestore={restore} /></Panel>}
         </aside>

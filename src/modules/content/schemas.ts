@@ -29,6 +29,9 @@ export const postInputSchema = z.object({
   authorId: z.uuid().optional(),
   assigneeId: z.uuid().nullable().optional(),
   coAuthorIds: z.array(z.uuid()).max(10).optional(),
+  language: z.string().max(10).nullable().optional(),
+  /** Id of a post this one translates; null = unlink; undefined = unchanged. */
+  translationOf: z.uuid().nullable().optional(),
   seo: seoSchema.default({ title: "", description: "", canonical: "", ogImage: "", noindex: false, nofollow: false, noAds: false }),
 });
 export type PostInput = z.input<typeof postInputSchema>;
@@ -43,6 +46,8 @@ export const pageInputSchema = z.object({
   template: z.enum(["default", "full-width", "landing", "contact", "sitemap"]).default("default"),
   parentId: z.uuid().nullable().optional(),
   menuOrder: z.coerce.number().int().default(0),
+  language: z.string().max(10).nullable().optional(),
+  translationOf: z.uuid().nullable().optional(),
   featuredImageId: z.uuid().nullable().optional(),
   seo: seoSchema.default({ title: "", description: "", canonical: "", ogImage: "", noindex: false, nofollow: false, noAds: false }),
 });

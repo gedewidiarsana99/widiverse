@@ -97,7 +97,7 @@ async function handle(req: Request, path: string[], site: PublicSite) {
       id: r.post.id, title: r.post.title, slug: r.post.slug, url: abs(r.url), excerpt: r.post.excerpt, contentHtml: await expandBlocks(site.id, r.post.content),
       publishedAt: r.post.publishedAt, updatedAt: r.post.updatedAt,
       author: r.author ? { name: r.author.name, username: r.author.username, bio: r.author.bio, avatarUrl: abs(r.author.avatarUrl) } : null,
-      coAuthors: r.coAuthors, categories: r.categories.map(({ name, slug }) => ({ name, slug })), tags: r.tags.map(({ name, slug }) => ({ name, slug })),
+      coAuthors: r.coAuthors, language: r.post.language || s.general.language, translations: r.translations, categories: r.categories.map(({ name, slug }) => ({ name, slug })), tags: r.tags.map(({ name, slug }) => ({ name, slug })),
       featuredImage: r.image ? { url: abs(r.image.url), alt: r.image.alt, width: r.image.width, height: r.image.height } : null,
       seo: { title: r.post.seo.title || null, description: r.post.seo.description || null },
     };

@@ -131,6 +131,13 @@ export const settingsSchemas = {
     testMode: z.coerce.boolean().default(false),
     adsTxtExtra: z.string().max(5000).default(""),
   }),
+  /** Multilingual content: each post/page has a language and links to its translations. */
+  languages: z.object({
+    enabled: z.coerce.boolean().default(false),
+    /** Extra languages besides general.language (BCP 47 codes, e.g. "en", "ja", "pt-BR"). */
+    codes: z.array(z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/, "Kode bahasa tidak valid")).max(20).default(["en"]),
+    switcherLabel: z.string().trim().max(60).default("Baca dalam bahasa lain:"),
+  }),
   /** Built-in plugins (src/lib/plugins.ts), switched on per site. */
   plugins: z.object({
     toc: z.coerce.boolean().default(false),

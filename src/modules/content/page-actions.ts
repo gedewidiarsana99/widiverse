@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { dispatchWebhook } from "@/lib/webhooks";
+import { cleanLanguage, resolveTranslationGroup } from "./translations";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { pages, postRevisions } from "@/db/schema";
@@ -36,7 +37,9 @@ export async function savePageAction(input: PageInput): Promise<ActionResult<{ i
     if (v.parentId && v.parentId === v.id) return { ok: false, error: "Halaman tidak bisa menjadi induk dirinya sendiri." };
     const content = sanitizeContent(v.content);
     const slug = await uniqueSlug(ctx.site.id, v.slug || v.title, existing ? { type: "page", id: existing.id } : undefined);
-    const values = { title: v.title, slug, content, status, publishedAt, template: v.template, parentId: v.parentId ?? null, menuOrder: v.menuOrder, featuredImageId: v.featuredImageId ?? null, seo: v.seo };
+    const values = { title: v.title, slug, content, status, publishedAt, template: v.template, parentId: v.parentId ?? null, menuOrder: v.menuOrder, featuredImageId: v.featuredImageId ?? null, seo: v.seo,
+      language: await cleanLanguage(ctx.site.id, v.language, existing?.language ?? null),
+      translationGroup: await resolveTranslationGroup("page", ctx.site.id, existing?.id, existing?.translationGroup ?? null, v.translationOf) };
 
     let id: string;
     if (existing) {

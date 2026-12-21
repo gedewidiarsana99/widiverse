@@ -258,12 +258,17 @@ export const posts = pgTable(
     seo: jsonb("seo").$type<SeoMeta>().default({}).notNull(),
     /** Editor asked to review this post (editorial workflow). */
     assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+    /** Content language (BCP 47, e.g. "en"); null = the site's main language. */
+    language: text("language"),
+    /** Posts that are translations of each other share this id. */
+    translationGroup: uuid("translation_group"),
     ...timestamps,
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [
     uniqueIndex("posts_site_slug_uq").on(t.siteId, t.slug),
     index("posts_assignee_idx").on(t.assigneeId),
+    index("posts_translation_idx").on(t.translationGroup),
     index("posts_site_status_pub_idx").on(t.siteId, t.status, t.publishedAt),
     index("posts_author_idx").on(t.authorId),
     index("posts_site_views_idx").on(t.siteId, t.viewCount),
@@ -290,10 +295,12 @@ export const pages = pgTable(
     featuredImageId: uuid("featured_image_id").references(() => media.id, { onDelete: "set null" }),
     menuOrder: integer("menu_order").notNull().default(0),
     seo: jsonb("seo").$type<SeoMeta>().default({}).notNull(),
+    language: text("language"),
+    translationGroup: uuid("translation_group"),
     ...timestamps,
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
-  (t) => [uniqueIndex("pages_site_slug_uq").on(t.siteId, t.slug), index("pages_site_status_idx").on(t.siteId, t.status)],
+  (t) => [uniqueIndex("pages_site_slug_uq").on(t.siteId, t.slug), index("pages_site_status_idx").on(t.siteId, t.status), index("pages_translation_idx").on(t.translationGroup)],
 );
 
 /** Co-authors of a post (besides posts.author_id); they may edit it and appear in the byline. */

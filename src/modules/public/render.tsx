@@ -12,6 +12,7 @@ import { readingTime } from "@/lib/utils";
 import { injectContentAds } from "@/lib/ads";
 import { applyContentPlugins } from "@/lib/plugins";
 import { expandBlocks } from "@/modules/blocks/service";
+import { switcherHtml } from "@/modules/content/translations";
 import { AdsenseScript } from "@/components/site/ad-slot";
 import { fieldsHtml, listPublishedEntries, type getPublishedEntry } from "@/modules/entries/queries";
 
@@ -34,7 +35,7 @@ export async function renderPost(site: PublicSite, d: PostData, opts: { preview?
   const linkedHtml = applyContentPlugins(linked, settings.plugins, { kind: "post", url: base + d.url, title: d.post.title, siteUrl: base, themeHasToc: ctx.codeTheme === "tekno" });
   // No ads in previews or on entries the author opted out (sensitive topics).
   const ads = !opts.preview && !d.post.seo.noAds ? ctx.ads : null;
-  const contentHtml = ads ? injectContentAds(linkedHtml, ads) : linkedHtml;
+  const contentHtml = switcherHtml(settings.languages.switcherLabel, d.translations) + (ads ? injectContentAds(linkedHtml, ads) : linkedHtml);
 
   const schema = [
     {
@@ -58,7 +59,7 @@ export async function renderPost(site: PublicSite, d: PostData, opts: { preview?
   ];
 
   return (
-    <>
+    <div lang={d.post.language ?? undefined} style={{ display: "contents" }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(schema)} />
       <AdsenseScript ads={ads} />
       {opts.preview && <div className="mb-6 rounded-lg border border-amber-400 bg-amber-50 px-4 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">Mode pratinjau — status: {d.post.status}</div>}
@@ -79,7 +80,7 @@ export async function renderPost(site: PublicSite, d: PostData, opts: { preview?
         comments: opts.preview ? null : <Comments siteId={site.id} postId={d.post.id} allow={d.post.allowComments} publishedAt={d.post.publishedAt} />,
       })}
       {!opts.preview && <ViewTracker postId={d.post.id} />}
-    </>
+    </div>
   );
 }
 
@@ -89,11 +90,11 @@ export async function renderPage(site: PublicSite, d: PageData, opts: { preview?
   const base = ctx.baseUrl.replace(/\/$/, "");
   const breadcrumbs = [{ label: "Beranda", href: "/" }, ...(d.parent ? [{ label: d.parent.title, href: `/${d.parent.slug}` }] : []), { label: d.page.title }];
   const ads = !opts.preview && !d.page.seo.noAds && ctx.ads?.showOnPages ? ctx.ads : null;
-  const { plugins } = await getSettings(site.id);
-  const html = applyContentPlugins(await expandBlocks(site.id, d.page.content), plugins, { kind: "page", url: `${base}/${d.page.slug}`, title: d.page.title, siteUrl: base, themeHasToc: ctx.codeTheme === "tekno" });
+  const { plugins, languages } = await getSettings(site.id);
+  const html = switcherHtml(languages.switcherLabel, d.translations) + applyContentPlugins(await expandBlocks(site.id, d.page.content), plugins, { kind: "page", url: `${base}/${d.page.slug}`, title: d.page.title, siteUrl: base, themeHasToc: ctx.codeTheme === "tekno" });
   const contentHtml = ads ? injectContentAds(html, ads) : html;
   return (
-    <>
+    <div lang={d.page.language ?? undefined} style={{ display: "contents" }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: breadcrumbs.map((b, i) => ({ "@type": "ListItem", position: i + 1, name: b.label, item: base + (b.href ?? `/${d.page.slug}`) })) })} />
       <AdsenseScript ads={ads} />
       {opts.preview && <div className="mb-6 rounded-lg border border-amber-400 bg-amber-50 px-4 py-2 text-sm text-amber-800">Mode pratinjau — status: {d.page.status}</div>}
@@ -103,7 +104,7 @@ export async function renderPage(site: PublicSite, d: PageData, opts: { preview?
         breadcrumbs,
       })}
       {!opts.preview && <ViewTracker />}
-    </>
+    </div>
   );
 }
 
