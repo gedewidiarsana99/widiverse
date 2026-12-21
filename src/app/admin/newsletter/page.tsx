@@ -58,7 +58,6 @@ export default async function NewsletterAdmin({ searchParams }: { searchParams: 
             </select>
             <button className="h-9 rounded-lg border px-3 text-sm">Cari</button>
             {/* A file download from a route handler, not a page: a plain link is right here. */}
-            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/api/newsletter/export" download className="flex h-9 items-center rounded-lg border px-3 text-sm">Ekspor CSV</a>
           </form>
           <SubscribersTable rows={rows.map((r) => ({ id: r.id, email: r.email, status: r.status, date: fmt.format(r.createdAt) }))} />

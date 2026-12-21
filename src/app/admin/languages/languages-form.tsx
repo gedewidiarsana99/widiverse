@@ -9,10 +9,7 @@ import { Field, Input, Select, Switch } from "@/components/ui/input";
 import type { Settings } from "@/lib/settings-schema";
 import { saveSettingsAction } from "@/modules/settings/actions";
 
-const COMMON = ["id", "en", "ms", "jv", "su", "ban", "ar", "zh", "ja", "ko", "fr", "de", "es", "nl", "pt", "ru", "hi", "th", "vi"];
-const nameOf = (c: string) => {
-  try { return new Intl.DisplayNames(["id"], { type: "language" }).of(c) ?? c; } catch { return c; }
-};
+import { COMMON_LANGUAGES as COMMON, languageLabel as nameOf } from "@/lib/languages";
 
 export function LanguagesForm({ initial, main }: { initial: Settings["languages"]; main: string }) {
   const router = useRouter();

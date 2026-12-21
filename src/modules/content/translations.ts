@@ -11,13 +11,20 @@ import { db } from "@/db";
 import { pages, posts } from "@/db/schema";
 import { getSettings } from "@/lib/settings";
 import { postPath } from "@/lib/permalink";
+import { languageLabel, NATIVE_NAMES } from "@/lib/languages";
 
 export type Translation = { language: string; title: string; url: string };
 
-/** Human name of a language code, in Indonesian ("en" → "Inggris"), falling back to the code. */
-export function languageName(code: string, inLanguage = "id") {
+/**
+ * Human name of a language code: in Indonesian for the admin ("en" → "Inggris"),
+ * or in the language itself for the public switcher (`native`). Known codes come
+ * from a fixed table so every server prints the same; others fall back to Intl.
+ */
+export function languageName(code: string, native = false) {
+  const known = native ? NATIVE_NAMES[code] : languageLabel(code);
+  if (known && known !== code) return known;
   try {
-    return new Intl.DisplayNames([inLanguage], { type: "language" }).of(code) ?? code;
+    return new Intl.DisplayNames([native ? code : "id"], { type: "language" }).of(code) ?? code;
   } catch {
     return code;
   }
@@ -90,7 +97,7 @@ export function switcherHtml(label: string, items: Translation[]) {
   if (!items.length) return "";
   const links = items
     .sort((a, b) => a.language.localeCompare(b.language))
-    .map((t) => `<a href="${esc(t.url)}" hreflang="${esc(t.language)}" lang="${esc(t.language)}" title="${esc(t.title)}">${esc(languageName(t.language, t.language))}</a>`)
+    .map((t) => `<a href="${esc(t.url)}" hreflang="${esc(t.language)}" lang="${esc(t.language)}" title="${esc(t.title)}">${esc(languageName(t.language, true))}</a>`)
     .join("");
   return `<nav class="cms-langs" aria-label="${esc(label)}"><span>${esc(label)}</span>${links}</nav>`;
 }

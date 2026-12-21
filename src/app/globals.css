@@ -232,6 +232,7 @@
 .cms-share__btn--whatsapp { border-color: #25d366; } .cms-share__btn--facebook { border-color: #1877f2; }
 .cms-share__btn--telegram { border-color: #229ed9; } .cms-share__btn--linkedin { border-color: #0a66c2; }
 .prose-cms pre { position: relative; }
+.prose-cms pre[data-cms-copy] { padding-top: 2.4rem; }
 .cms-copy-code {
   position: absolute; top: .5rem; right: .5rem; padding: .2rem .6rem; border-radius: .4rem; font-size: .75rem; font-family: inherit;
   background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; opacity: .75; cursor: pointer;

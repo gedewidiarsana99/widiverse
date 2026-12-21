@@ -123,6 +123,11 @@ export async function announcePost(siteId: string, postId: string) {
     if (!s.newsletter.enabled || !s.newsletter.sendOnPublish) return;
     const [dup] = await db.select({ id: newsletterCampaigns.id }).from(newsletterCampaigns).where(and(eq(newsletterCampaigns.siteId, siteId), eq(newsletterCampaigns.postId, postId)));
     if (dup) return;
+    // Translations are not announced again: subscribers get the main-language version once.
+    const [post] = await db.select({ language: posts.language }).from(posts).where(and(eq(posts.id, postId), eq(posts.siteId, siteId)));
+    if (!post || (s.languages.enabled && post.language && post.language !== (s.general.language || "id"))) return;
+    const [{ n }] = await db.select({ n: count() }).from(subscribers).where(and(eq(subscribers.siteId, siteId), eq(subscribers.status, "active")));
+    if (!n) return;
     const content = await postCampaignContent(siteId, postId);
     if (!content) return;
     const [c] = await db.insert(newsletterCampaigns).values({ siteId, postId, subject: content.subject, content: content.html }).returning({ id: newsletterCampaigns.id });

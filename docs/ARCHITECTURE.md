@@ -107,6 +107,50 @@ Aturan tambahannya:
   - Webhook dimatikan otomatis setelah 20 kali gagal berturut-turut.
 - API key dan webhook **tidak** ikut backup, karena berisi rahasia.
 
+### Plugin bawaan
+- Halaman **Plugin** menyalakan atau mematikan fitur tambahan per situs (grup pengaturan `plugins`). Plugin ditulis di kode; tidak ada unggahan plugin.
+- Plugin konten (`src/lib/plugins.ts`, dipanggil `applyContentPlugins` di `render.tsx`):
+  - **Daftar isi**: dibuat dari H2/H3 bila jumlahnya mencapai batas minimum. Dilewati di tema Tekno, yang punya daftar isi sendiri.
+  - **Tombol bagikan**: jaringan bisa dipilih.
+  - **Tautan luar di tab baru**: menambahkan `rel="noopener noreferrer"`.
+- Plugin di browser (`src/components/site/site-plugins.tsx`): bilah progres baca, tombol "Salin" di blok kode, tombol ke atas, dan zoom gambar.
+
+### Blok pakai ulang
+- Tabel `reusable_blocks` (izin `blocks.manage`). Setiap blok punya kode unik per situs.
+- Di konten, tulis `[blok:kode]`; editor punya tombol **Sisipkan blok**.
+  - `expandBlocks()` mengganti kode itu saat render dan di API.
+  - Blok di dalam blok tidak diperluas (mencegah loop).
+  - Blok yang tidak ada dirender kosong.
+- Widget jenis **Blok** menampilkan satu blok di sidebar/footer.
+- Blok ikut backup.
+
+### Multibahasa
+- Kolom `language` dan `translation_group` (UUID acak) di `posts` dan `pages`. Bahasa diaktifkan di halaman **Bahasa** (grup `languages`).
+- Panel **Bahasa** di editor memilih bahasa dan menghubungkan versi lain. Tombol **Buat terjemahan** membuka draf salinan yang sudah terhubung (`?translate=<id>`).
+- Di situs:
+  - konten dibungkus `lang`;
+  - pemilih bahasa tampil di atas artikel;
+  - `<link rel="alternate" hreflang>` dan `og:locale` dipasang.
+- Nama bahasa di admin memakai tabel tetap (`src/lib/languages.ts`), karena `Intl.DisplayNames` berbeda antara Node dan browser.
+
+### Newsletter
+- Tabel `subscribers`, `newsletter_campaigns`, `newsletter_deliveries`; izin `newsletter.manage`; grup pengaturan `newsletter`.
+- Berlangganan memakai **double opt-in**: form di bawah artikel dan di `/newsletter`, dengan honeypot, token form, dan rate limit. Jawabannya selalu sama, jadi form tidak membocorkan siapa yang sudah terdaftar.
+  - Email konfirmasi menuju `/newsletter/konfirmasi`.
+  - Konfirmasi lewat tombol (POST), supaya pemindai tautan di kotak masuk tidak ikut mengonfirmasi.
+- Berhenti berlangganan:
+  - lewat `/newsletter/berhenti`;
+  - lewat header `List-Unsubscribe` + `List-Unsubscribe-Post` (satu klik, `POST /api/newsletter/unsubscribe`).
+- Pengiriman (`src/modules/newsletter/service.ts`) berjalan di `after()`:
+  - Satu baris `newsletter_deliveries` per pelanggan aktif.
+  - Dikirim per gelombang (`batchSize`) dengan jeda (`batchDelaySeconds`) agar sesuai batas SMTP hosting.
+  - Jika server restart di tengah jalan, tombol **Lanjutkan** meneruskan sisanya.
+- Kirim otomatis saat artikel **pertama kali** terbit (sekali per artikel). Yang tidak dikirim otomatis:
+  - terjemahan;
+  - artikel saat belum ada pelanggan aktif.
+- Admin: jumlah pelanggan, daftar, hapus, impor, ekspor CSV (`/api/newsletter/export`), tulis kampanye atau mulai dari artikel, serta kirim uji ke diri sendiri.
+- Pelanggan ikut backup; kampanye tidak.
+
 ### Editor (Tiptap)
 `src/components/editor/` memakai StarterKit v3 (heading 1–6, mark, list, quote, code, link, underline), node custom `figure` (gambar dengan caption), YouTube, tabel, dan placeholder. Editor juga punya mode sumber HTML, impor Markdown (`tiptap-markdown`), penghitung kata, dan autosave dengan debounce.
 
@@ -330,3 +374,10 @@ Fitur ini menyamarkan alamat, bukan pengganti keamanan. Password kuat dan batas 
 - Rate limiter in-memory belum dibagi antar instance (lihat bagian 11).
 - Banyak label form belum dihubungkan ke input lewat `htmlFor`. Ini perlu dibenahi untuk aksesibilitas.
 - Tema unggahan hanya bisa mengubah konfigurasi dan CSS, tidak bisa mengubah template (lihat bagian 8).
+- Belum ada page builder visual. Yang ada adalah blok pakai ulang (`[blok:kode]`) dan widget.
+- Multibahasa: beranda, arsip, pencarian, dan RSS menampilkan semua bahasa bercampur. URL tidak diberi awalan bahasa.
+- Newsletter:
+  - Artikel terjadwal yang terbit sendiri (tanpa disimpan dari admin) tidak memicu kiriman otomatis. Kirim manual lewat **Kampanye baru → Mulai dari artikel**.
+  - Setiap email membuka koneksi SMTP baru.
+  - Riwayat pengiriman disimpan di memori proses, jadi status "sedang berjalan" hilang saat restart.
+- Plugin hanya plugin bawaan di kode, belum bisa mengunggah plugin.
