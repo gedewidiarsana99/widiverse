@@ -22,6 +22,13 @@
       "when": 1797833417200,
       "tag": "0002_media_folders",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797833584025,
+      "tag": "0003_analytics",
+      "breakpoints": true
     }
   ]
 }

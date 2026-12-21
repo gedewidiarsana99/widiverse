@@ -5,6 +5,7 @@
  */
 export const PERMISSIONS = {
   "dashboard.view": "Access the admin dashboard",
+  "analytics.view": "View visitor statistics",
   "posts.create": "Create posts",
   "posts.edit_own": "Edit own posts",
   "posts.edit_any": "Edit any post",
@@ -63,6 +64,7 @@ export const ROLES: Record<RoleKey, { name: string; level: number; description: 
       "taxonomy.manage",
       "comments.moderate",
       "messages.manage",
+      "analytics.view",
     ],
   },
   author: {

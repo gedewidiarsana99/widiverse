@@ -4,7 +4,10 @@ export type NavItem = { label: string; href: string; icon: string; permission?: 
 export type NavGroup = { label?: string; items: NavItem[] };
 
 export const ADMIN_NAV: NavGroup[] = [
-  { items: [{ label: "Dashboard", href: "/admin", icon: "LayoutDashboard", permission: "dashboard.view" }] },
+  { items: [
+    { label: "Dashboard", href: "/admin", icon: "LayoutDashboard", permission: "dashboard.view" },
+    { label: "Statistik", href: "/admin/analytics", icon: "BarChart3", permission: "analytics.view" },
+  ] },
   {
     label: "Konten",
     items: [

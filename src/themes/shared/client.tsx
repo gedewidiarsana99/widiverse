@@ -67,7 +67,8 @@ export function ViewTracker({ postId }: { postId?: string }) {
     const key = `v:${location.pathname}`;
     if (!sessionStorage.getItem(key)) {
       sessionStorage.setItem(key, "1");
-      navigator.sendBeacon?.("/api/track", JSON.stringify({ postId: postId ?? null }));
+      const utm = new URLSearchParams(location.search).get("utm_source");
+      navigator.sendBeacon?.("/api/track", JSON.stringify({ postId: postId ?? null, path: location.pathname, ref: document.referrer || null, utm }));
     }
   }
   return null;

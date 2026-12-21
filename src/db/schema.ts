@@ -519,6 +519,35 @@ export const siteStatsDaily = pgTable(
   (t) => [primaryKey({ columns: [t.siteId, t.day] })],
 );
 
+/** Views per path per day (analytics: top pages). */
+export const pageViewsDaily = pgTable(
+  "page_views_daily",
+  {
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    path: text("path").notNull(),
+    views: integer("views").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.siteId, t.day, t.path] })],
+);
+
+/** Views per day by dimension: referrer | campaign | device | browser | os | country. */
+export const trafficDaily = pgTable(
+  "traffic_daily",
+  {
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    dimension: text("dimension").notNull(),
+    value: text("value").notNull(),
+    views: integer("views").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.siteId, t.day, t.dimension, t.value] })],
+);
+
 export const activityLogs = pgTable(
   "activity_logs",
   {

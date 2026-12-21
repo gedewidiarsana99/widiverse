@@ -5,6 +5,7 @@
  * call and caches its answer for 30 s per process to spare the database.
  */
 import "server-only";
+import { parseUserAgent } from "@/lib/user-agent";
 import { and, desc, eq, gt, isNull, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { userSessions } from "@/db/schema";
@@ -85,7 +86,6 @@ export async function knownDevice(userId: string, userAgent: string | null) {
 /** Short "Chrome · Windows" style label from a user agent. */
 export function deviceLabel(ua: string | null | undefined) {
   if (!ua) return "Perangkat tidak dikenal";
-  const browser = /Edg\//.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
-  const os = /Windows/.test(ua) ? "Windows" : /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Mac OS X/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "";
-  return os ? `${browser} · ${os}` : browser;
+  const { browser, os } = parseUserAgent(ua);
+  return os !== "Lainnya" ? `${browser} · ${os}` : browser;
 }
