@@ -379,5 +379,5 @@ Fitur ini menyamarkan alamat, bukan pengganti keamanan. Password kuat dan batas 
 - Newsletter:
   - Artikel terjadwal yang terbit sendiri (tanpa disimpan dari admin) tidak memicu kiriman otomatis. Kirim manual lewat **Kampanye baru → Mulai dari artikel**.
   - Setiap email membuka koneksi SMTP baru.
-  - Riwayat pengiriman disimpan di memori proses, jadi status "sedang berjalan" hilang saat restart.
+  - Penanda "sedang dikirim" hanya ada di memori proses: setelah restart, kampanye yang belum selesai harus diteruskan dengan tombol **Lanjutkan**.
 - Plugin hanya plugin bawaan di kode, belum bisa mengunggah plugin.
