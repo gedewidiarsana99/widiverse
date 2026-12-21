@@ -212,6 +212,20 @@
 .contact-form__error { font-size: .875rem; color: #dc2626; }
 .contact-form__done { margin-top: 1.25rem; padding: .9rem 1rem; border-radius: .75rem; background: color-mix(in srgb, #10b981 14%, transparent); font-size: .95rem; }
 
+/* Custom content fields above an entry's content (src/modules/entries/queries.ts → fieldsHtml). */
+.cms-fields {
+  display: grid; gap: .1rem; margin: 0 0 2rem; padding: .5rem 1.25rem;
+  border: 1px solid color-mix(in srgb, currentColor 13%, transparent); border-radius: 1rem;
+}
+.cms-field { display: grid; grid-template-columns: minmax(8rem, 30%) 1fr; gap: 1rem; padding: .7rem 0; border-top: 1px solid color-mix(in srgb, currentColor 9%, transparent); }
+.cms-field:first-child { border-top: 0; }
+.cms-field dt { font-size: .85rem; font-weight: 600; color: color-mix(in srgb, currentColor 68%, transparent); }
+.cms-field dd { margin: 0; overflow-wrap: anywhere; }
+.cms-field dd a { color: var(--tk-link, var(--primary)); text-decoration: underline; }
+.cms-field--image { grid-template-columns: 1fr; }
+.cms-field--image img { max-height: 24rem; border-radius: .75rem; }
+@media (max-width: 520px) { .cms-field { grid-template-columns: 1fr; gap: .2rem; } }
+
 /* "Kembali ke beranda" at the end of posts and pages (src/components/site/back-home.tsx). */
 .back-home-wrap { margin-top: 3rem; padding-top: 1.75rem; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
 .back-home {

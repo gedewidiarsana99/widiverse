@@ -21,6 +21,7 @@ export const ADMIN_NAV: NavGroup[] = [
         ],
       },
       { label: "Halaman", href: "/admin/pages", icon: "StickyNote", permission: "pages.manage" },
+      { label: "Konten Kustom", href: "/admin/entries", icon: "Layers", permission: "entries.manage" },
       { label: "Media", href: "/admin/media", icon: "Image", permission: "media.upload" },
       { label: "Komentar", href: "/admin/comments", icon: "MessageSquare", permission: "comments.moderate" },
       { label: "Pesan", href: "/admin/messages", icon: "Inbox", permission: "messages.manage" },
@@ -39,6 +40,7 @@ export const ADMIN_NAV: NavGroup[] = [
     label: "Sistem",
     items: [
       { label: "Pengguna", href: "/admin/users", icon: "Users", permission: "users.manage" },
+      { label: "Jenis Konten", href: "/admin/content-types", icon: "Shapes", permission: "types.manage" },
       { label: "SEO & Redirect", href: "/admin/seo", icon: "Search", permission: "seo.manage" },
       { label: "Pengaturan", href: "/admin/settings", icon: "Settings", permission: "settings.manage" },
       { label: "Backup & Restore", href: "/admin/backup", icon: "DatabaseBackup", permission: "settings.manage" },

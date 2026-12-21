@@ -11,6 +11,7 @@ import { getSettings } from "@/lib/settings";
 import { readingTime } from "@/lib/utils";
 import { injectContentAds } from "@/lib/ads";
 import { AdsenseScript } from "@/components/site/ad-slot";
+import { fieldsHtml, listPublishedEntries, type getPublishedEntry } from "@/modules/entries/queries";
 
 type PostData = NonNullable<Awaited<ReturnType<typeof getPublishedPost>>>;
 type PageData = NonNullable<Awaited<ReturnType<typeof getPublishedPage>>>;
@@ -96,6 +97,48 @@ export async function renderPage(site: PublicSite, d: PageData, opts: { preview?
         breadcrumbs,
       })}
       {!opts.preview && <ViewTracker />}
+    </>
+  );
+}
+
+type EntryData = NonNullable<Awaited<ReturnType<typeof getPublishedEntry>>>;
+
+/** A custom content entry, rendered with the theme's page template (fields first, then content). */
+export async function renderEntry(site: PublicSite, d: EntryData, opts: { preview?: boolean } = {}) {
+  const ctx = await getSiteContext(site);
+  const theme = getThemeModule(ctx.codeTheme);
+  const base = ctx.baseUrl.replace(/\/$/, "");
+  const breadcrumbs = [{ label: "Beranda", href: "/" }, d.type.hasArchive ? { label: d.type.name, href: `/${d.type.key}` } : { label: d.type.name }, { label: d.entry.title }];
+  const contentHtml = fieldsHtml(d.type.fields, d.entry.fields) + d.entry.content;
+  const schema = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: breadcrumbs.map((b, i) => ({ "@type": "ListItem", position: i + 1, name: b.label, item: base + ("href" in b && b.href ? b.href : d.url) })),
+  };
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(schema)} />
+      {opts.preview && <div className="mb-6 rounded-lg border border-amber-400 bg-amber-50 px-4 py-2 text-sm text-amber-800">Mode pratinjau — status: {d.entry.status}</div>}
+      {theme.Page({
+        site: ctx,
+        page: { title: d.entry.title, template: "default", contentHtml, featuredImage: d.image ? { url: d.image.url, alt: d.image.alt, width: d.image.width, height: d.image.height } : null },
+        breadcrumbs,
+      })}
+      {!opts.preview && <ViewTracker />}
+    </>
+  );
+}
+
+/** Archive of a custom content type (/<key>), rendered with the theme's listing template. */
+export async function renderEntryArchive(site: PublicSite, type: { id: string; key: string; name: string; description: string | null }, page: number) {
+  const [ctx, list] = await Promise.all([getSiteContext(site), listPublishedEntries(site.id, type.id, type.key, page)]);
+  return (
+    <>
+      {getThemeModule(ctx.codeTheme).Listing({
+        site: ctx, total: list.total, kind: "archive", heading: type.name, description: type.description, posts: list.posts, page, totalPages: list.totalPages,
+        basePath: `/${type.key}`, breadcrumbs: [{ label: "Beranda", href: "/" }, { label: type.name }],
+      })}
+      <ViewTracker />
     </>
   );
 }

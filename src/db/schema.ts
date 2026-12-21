@@ -329,6 +329,61 @@ export const postNotes = pgTable(
   (t) => [index("post_notes_post_idx").on(t.postId, t.createdAt)],
 );
 
+/* Custom content types ("Produk", "Event", "Portofolio" …) and their entries. */
+
+export type ContentFieldDef = {
+  key: string;
+  label: string;
+  type: "text" | "textarea" | "number" | "date" | "url" | "email" | "image" | "select" | "boolean";
+  required?: boolean;
+  options?: string[];
+  help?: string;
+};
+
+export const contentTypes = pgTable(
+  "content_types",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    /** URL prefix, e.g. "produk" → /produk and /produk/<slug>. */
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    singular: text("singular").notNull(),
+    description: text("description"),
+    fields: jsonb("fields").$type<ContentFieldDef[]>().default([]).notNull(),
+    hasArchive: boolean("has_archive").notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("content_types_site_key_uq").on(t.siteId, t.key)],
+);
+
+export const entries = pgTable(
+  "entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    typeId: uuid("type_id")
+      .notNull()
+      .references(() => contentTypes.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    slug: text("slug").notNull(),
+    excerpt: text("excerpt"),
+    content: text("content").notNull().default(""),
+    status: postStatus("status").notNull().default("draft"),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    featuredImageId: uuid("featured_image_id").references(() => media.id, { onDelete: "set null" }),
+    fields: jsonb("fields").$type<Record<string, unknown>>().default({}).notNull(),
+    seo: jsonb("seo").$type<SeoMeta>().default({}).notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("entries_type_slug_uq").on(t.typeId, t.slug), index("entries_site_type_status_idx").on(t.siteId, t.typeId, t.status, t.publishedAt)],
+);
+
 export const postRevisions = pgTable(
   "post_revisions",
   {
