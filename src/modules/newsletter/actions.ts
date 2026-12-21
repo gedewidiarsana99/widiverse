@@ -1,6 +1,5 @@
 "use server";
 /** Admin newsletter actions (newsletter.manage). */
-import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -14,6 +13,7 @@ import { getPublicBaseUrl } from "@/lib/site-url";
 import { sendMail } from "@/lib/mail";
 import type { ActionResult } from "@/lib/utils";
 import { isRunning, newsletterEmail, newToken, postCampaignContent, runCampaign, startCampaign } from "./service";
+import { revalidate } from "@/lib/public-cache";
 
 function fail(e: unknown): ActionResult<never> {
   if (e instanceof PermissionError) return { ok: false, error: e.message };
@@ -21,7 +21,7 @@ function fail(e: unknown): ActionResult<never> {
   console.error(e);
   return { ok: false, error: "Terjadi kesalahan pada server." };
 }
-const done = () => revalidatePath("/admin/newsletter");
+const done = () => revalidate("/admin/newsletter");
 
 const campaignSchema = z.object({
   id: z.uuid().optional(),

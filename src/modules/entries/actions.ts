@@ -1,6 +1,5 @@
 "use server";
 /** Server actions for custom content types (types.manage) and their entries (entries.manage). */
-import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { dispatchWebhook } from "@/lib/webhooks";
 import { and, count, eq, ne } from "drizzle-orm";
@@ -13,6 +12,7 @@ import { sanitizeContent } from "@/lib/sanitize";
 import { slugify, stripHtml, truncate, type ActionResult } from "@/lib/utils";
 import { seoSchema, zodFieldErrors } from "@/modules/content/schemas";
 import { cleanFieldValues, contentTypeSchema, type ContentTypeInput } from "./fields";
+import { revalidate } from "@/lib/public-cache";
 
 function fail(e: unknown): ActionResult<never> {
   if (e instanceof PermissionError) return { ok: false, error: e.message };
@@ -39,8 +39,8 @@ export async function saveContentTypeAction(input: ContentTypeInput): Promise<Ac
       [{ id }] = await db.insert(contentTypes).values({ ...values, siteId: ctx.site.id }).returning({ id: contentTypes.id });
     }
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: v.id ? "content_type.updated" : "content_type.created", entityType: "content_type", entityId: id, summary: `${v.id ? "Memperbarui" : "Membuat"} jenis konten “${v.name}”` });
-    revalidatePath("/admin", "layout");
-    revalidatePath("/", "layout");
+    revalidate("/admin", "layout");
+    revalidate("/", "layout");
     return { ok: true, data: { id: id! }, message: "Jenis konten disimpan" };
   } catch (e) {
     return fail(e);
@@ -56,7 +56,7 @@ export async function deleteContentTypeAction(id: string): Promise<ActionResult>
     if (n > 0) return { ok: false, error: `Masih ada ${n} entri ${t.name}. Hapus entrinya dulu.` };
     await db.delete(contentTypes).where(eq(contentTypes.id, t.id));
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "content_type.deleted", entityType: "content_type", entityId: t.id, summary: `Menghapus jenis konten “${t.name}”` });
-    revalidatePath("/admin", "layout");
+    revalidate("/admin", "layout");
     return { ok: true, message: "Jenis konten dihapus" };
   } catch (e) {
     return fail(e);
@@ -129,8 +129,8 @@ export async function saveEntryAction(input: EntryInput): Promise<ActionResult<{
       const event = existing?.status === "published" ? "entry.updated" : "entry.published";
       after(() => dispatchWebhook(siteId, event, { id, type: type.key, title: v.title, slug, fields: fieldValues }));
     }
-    revalidatePath(`/admin/entries/${type.key}`);
-    revalidatePath("/", "layout");
+    revalidate(`/admin/entries/${type.key}`);
+    revalidate("/", "layout");
     return { ok: true, data: { id: id!, slug }, message: status === "published" ? `${type.singular} diterbitkan` : status === "scheduled" ? `${type.singular} dijadwalkan` : "Tersimpan" };
   } catch (e) {
     return fail(e);
@@ -149,8 +149,8 @@ export async function deleteEntriesAction(ids: string[]): Promise<ActionResult> 
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "entry.deleted", entityType: "entry", summary: `Menghapus ${n} entri konten kustom` });
     const siteId = ctx.site.id;
     if (n) after(() => dispatchWebhook(siteId, "entry.deleted", { ids: list }));
-    revalidatePath("/admin/entries", "layout");
-    revalidatePath("/", "layout");
+    revalidate("/admin/entries", "layout");
+    revalidate("/", "layout");
     return { ok: true, message: `${n} entri dihapus` };
   } catch (e) {
     return fail(e);

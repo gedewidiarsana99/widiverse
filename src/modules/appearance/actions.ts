@@ -1,6 +1,5 @@
 "use server";
 /** Themes, theme customisation, menus and widgets. */
-import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
@@ -10,6 +9,7 @@ import { logActivity } from "@/lib/activity";
 import { themeConfigSchema } from "@/themes/types";
 import { THEME_MANIFESTS } from "@/themes/manifests";
 import type { ActionResult } from "@/lib/utils";
+import { revalidate } from "@/lib/public-cache";
 
 function err(e: unknown): ActionResult<never> {
   if (e instanceof PermissionError) return { ok: false, error: e.message };
@@ -17,7 +17,7 @@ function err(e: unknown): ActionResult<never> {
   console.error(e);
   return { ok: false, error: "Terjadi kesalahan" };
 }
-const refresh = () => revalidatePath("/", "layout");
+const refresh = () => revalidate("/", "layout");
 
 /* ---------------- Themes ---------------- */
 
@@ -82,7 +82,7 @@ export async function uploadThemeAction(json: string): Promise<ActionResult> {
       .values({ key: m.key, name: m.name, version: m.version, description: m.description, author: m.author, baseTheme: m.baseTheme, manifest: m as unknown as Record<string, unknown>, isSystem: false })
       .onConflictDoUpdate({ target: themes.key, set: { name: m.name, version: m.version, description: m.description, author: m.author, baseTheme: m.baseTheme, manifest: m as unknown as Record<string, unknown> } });
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "theme.uploaded", summary: `Mengunggah tema ${m.name}` });
-    revalidatePath("/admin/appearance/themes");
+    revalidate("/admin/appearance/themes");
     return { ok: true, message: `Tema ${m.name} terpasang` };
   } catch (e) {
     return err(e);
@@ -99,7 +99,7 @@ export async function deleteThemeAction(key: string): Promise<ActionResult> {
     await db.delete(themes).where(eq(themes.key, key));
     await db.delete(themeSettings).where(eq(themeSettings.themeKey, key));
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "theme.deleted", summary: `Menghapus tema ${t.name}` });
-    revalidatePath("/admin/appearance/themes");
+    revalidate("/admin/appearance/themes");
     return { ok: true, message: "Tema dihapus" };
   } catch (e) {
     return err(e);

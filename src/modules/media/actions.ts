@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
@@ -8,6 +7,7 @@ import { assertPermission, PermissionError, type AdminContext } from "@/lib/rbac
 import { logActivity } from "@/lib/activity";
 import type { ActionResult } from "@/lib/utils";
 import { deleteMediaFiles } from "./service";
+import { revalidate } from "@/lib/public-cache";
 
 const updateSchema = z.object({
   id: z.uuid(),
@@ -30,7 +30,7 @@ export async function updateMediaAction(input: z.input<typeof updateSchema>): Pr
     const v = updateSchema.parse(input);
     await loadMedia(ctx, v.id);
     await db.update(media).set({ filename: v.filename, alt: v.alt, title: v.title, caption: v.caption }).where(eq(media.id, v.id));
-    revalidatePath("/admin/media");
+    revalidate("/admin/media");
     return { ok: true, message: "Detail media disimpan" };
   } catch (e) {
     return { ok: false, error: e instanceof PermissionError ? e.message : e instanceof z.ZodError ? "Input tidak valid" : "Gagal menyimpan" };
@@ -44,7 +44,7 @@ export async function deleteMediaAction(id: string): Promise<ActionResult> {
     await db.delete(media).where(eq(media.id, id));
     await deleteMediaFiles(row);
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "media.deleted", entityType: "media", entityId: id, summary: `Menghapus ${row.originalName}` });
-    revalidatePath("/admin/media");
+    revalidate("/admin/media");
     return { ok: true, message: "Media dihapus" };
   } catch (e) {
     return { ok: false, error: e instanceof PermissionError ? e.message : "Gagal menghapus" };
@@ -108,7 +108,7 @@ export async function moveMediaAction(ids: string[], folderId: string | null): P
     if (folderId) await loadFolder(ctx.site.id, z.uuid().parse(folderId));
     const scope = and(eq(media.siteId, ctx.site.id), inArray(media.id, list), ctx.can("media.manage_any") ? undefined : eq(media.uploaderId, ctx.user.id));
     const moved = await db.update(media).set({ folderId }).where(scope).returning({ id: media.id });
-    revalidatePath("/admin/media");
+    revalidate("/admin/media");
     return moved.length ? { ok: true, message: `${moved.length} media dipindahkan` } : { ok: false, error: "Anda hanya dapat memindahkan media milik Anda." };
   } catch (e) {
     return { ok: false, error: e instanceof PermissionError ? e.message : "Gagal memindahkan" };

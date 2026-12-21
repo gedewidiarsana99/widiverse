@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
@@ -8,6 +7,7 @@ import { assertPermission, PermissionError } from "@/lib/rbac";
 import { logActivity } from "@/lib/activity";
 import { sanitizePlain } from "@/lib/sanitize";
 import { slugify, type ActionResult } from "@/lib/utils";
+import { revalidate } from "@/lib/public-cache";
 
 const termSchema = z.object({
   id: z.uuid().optional(),
@@ -49,8 +49,8 @@ export async function saveCategoryAction(input: TermInput): Promise<ActionResult
     if (v.id) await db.update(categories).set(values).where(and(eq(categories.id, v.id), eq(categories.siteId, ctx.site.id)));
     else await db.insert(categories).values({ ...values, siteId: ctx.site.id });
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: v.id ? "category.updated" : "category.created", entityType: "category", summary: `Kategori “${values.name}”` });
-    revalidatePath("/admin/categories");
-    revalidatePath("/", "layout");
+    revalidate("/admin/categories");
+    revalidate("/", "layout");
     return { ok: true, message: "Kategori disimpan" };
   } catch (e) {
     return err(e);
@@ -66,7 +66,7 @@ export async function deleteCategoryAction(id: string): Promise<ActionResult> {
     await db.update(categories).set({ parentId: cat.parentId }).where(and(eq(categories.parentId, id), eq(categories.siteId, ctx.site.id)));
     await db.delete(categories).where(eq(categories.id, id));
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "category.deleted", entityType: "category", summary: `Menghapus kategori “${cat.name}”` });
-    revalidatePath("/admin/categories");
+    revalidate("/admin/categories");
     return { ok: true, message: "Kategori dihapus" };
   } catch (e) {
     return err(e);
@@ -83,7 +83,7 @@ export async function saveTagAction(input: TermInput): Promise<ActionResult> {
     const values = { name: sanitizePlain(v.name), slug, description: v.description };
     if (v.id) await db.update(tags).set(values).where(and(eq(tags.id, v.id), eq(tags.siteId, ctx.site.id)));
     else await db.insert(tags).values({ ...values, siteId: ctx.site.id });
-    revalidatePath("/admin/tags");
+    revalidate("/admin/tags");
     return { ok: true, message: "Tag disimpan" };
   } catch (e) {
     return err(e);
@@ -94,7 +94,7 @@ export async function deleteTagAction(id: string): Promise<ActionResult> {
   try {
     const ctx = await assertPermission("taxonomy.manage");
     await db.delete(tags).where(and(eq(tags.id, id), eq(tags.siteId, ctx.site.id)));
-    revalidatePath("/admin/tags");
+    revalidate("/admin/tags");
     return { ok: true, message: "Tag dihapus" };
   } catch (e) {
     return err(e);

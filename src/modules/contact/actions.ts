@@ -4,7 +4,6 @@
  * shared spam checks, an email to the site, an in-app notification for members
  * with `messages.manage`, and the admin inbox actions.
  */
-import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { headers } from "next/headers";
 import { and, eq, gt, inArray, or } from "drizzle-orm";
@@ -19,6 +18,7 @@ import { plainText } from "@/lib/sanitize";
 import { logActivity } from "@/lib/activity";
 import { blocked, checkFormToken, countLinks, hasLink, tokenError, turnstileOn, verifyTurnstile } from "@/lib/antispam";
 import type { ActionResult } from "@/lib/utils";
+import { revalidate } from "@/lib/public-cache";
 
 const schema = z.object({
   name: z.string().trim().min(2, "Nama terlalu pendek").max(80),
@@ -98,7 +98,7 @@ export async function submitContactAction(_: unknown, formData: FormData): Promi
       await dispatchWebhook(site.id, "contact.received", { id: row.id, name, email, subject: subject || null, message });
     });
   }
-  revalidatePath("/admin/messages");
+  revalidate("/admin/messages");
   // Spam gets the same answer, so bots learn nothing.
   return { ok: true, message: settings.contact.successMessage };
 }
@@ -116,8 +116,8 @@ export async function setMessagesStatusAction(ids: string[], action: MessageStat
     if (action === "delete") await db.delete(contactMessages).where(scope);
     else await db.update(contactMessages).set({ status: z.enum(["new", "read", "archived", "spam"]).parse(action) }).where(scope);
     if (action === "delete" || action === "spam") await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: `contact.${action}`, entityType: "contact_message", summary: `${action === "delete" ? "Menghapus" : "Menandai spam"} ${clean.length} pesan kontak` });
-    revalidatePath("/admin/messages");
-    revalidatePath("/admin", "layout");
+    revalidate("/admin/messages");
+    revalidate("/admin", "layout");
     return { ok: true, message: action === "delete" ? "Pesan dihapus" : "Status pesan diperbarui" };
   } catch (e) {
     return { ok: false, error: e instanceof PermissionError ? e.message : "Gagal" };

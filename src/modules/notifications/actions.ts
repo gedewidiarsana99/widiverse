@@ -1,10 +1,10 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { and, count, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { notifications } from "@/db/schema";
 import { assertPermission } from "@/lib/rbac";
+import { revalidate } from "@/lib/public-cache";
 
 export type NotificationItem = { id: string; type: string; title: string; body: string | null; url: string | null; read: boolean; createdAt: string };
 
@@ -38,5 +38,5 @@ export async function markNotificationsReadAction(ids?: string[]): Promise<void>
   const { where } = await scope();
   const list = ids ? z.array(z.uuid()).max(200).parse(ids) : null;
   await db.update(notifications).set({ readAt: new Date() }).where(and(where, isNull(notifications.readAt), list ? inArray(notifications.id, list) : undefined));
-  revalidatePath("/admin/notifications");
+  revalidate("/admin/notifications");
 }

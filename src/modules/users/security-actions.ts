@@ -4,7 +4,6 @@
  * sessions, and email notification preferences. Plus the admin escape hatch
  * for a member who lost their authenticator.
  */
-import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -20,6 +19,7 @@ import { decryptSecret, encryptSecret, generateBackupCodes, generateTotpSecret, 
 import { notifySecurity } from "@/modules/notifications/service";
 import { NOTIFY_CATEGORIES } from "@/modules/notifications/types";
 import type { ActionResult } from "@/lib/utils";
+import { revalidate } from "@/lib/public-cache";
 
 const fail = (e: unknown): ActionResult<never> => {
   if (e instanceof PermissionError) return { ok: false, error: e.message };
@@ -63,7 +63,7 @@ export async function confirmTotpAction(code: string): Promise<ActionResult<{ ba
     await db.update(users).set({ totpEnabledAt: new Date(), totpLastStep: step, backupCodes: hashes }).where(eq(users.id, u.id));
     await logActivity({ siteId: ctx.site.id, userId: u.id, action: "user.2fa_enabled", entityType: "user", entityId: u.id, summary: "Mengaktifkan verifikasi dua langkah" });
     await notifySecurity(u.id, "security.2fa_enabled", "Verifikasi dua langkah diaktifkan", "Mulai sekarang login ke akun Anda memerlukan kode dari aplikasi authenticator.");
-    revalidatePath("/admin/profile/security");
+    revalidate("/admin/profile/security");
     return { ok: true, data: { backupCodes: plain }, message: "Verifikasi dua langkah aktif" };
   } catch (e) {
     return fail(e);
@@ -88,7 +88,7 @@ export async function disableTotpAction(input: { password: string; code: string 
     await db.update(users).set({ totpEnabledAt: null, totpSecret: null, totpLastStep: null, backupCodes: [] }).where(eq(users.id, u.id));
     await logActivity({ siteId: ctx.site.id, userId: u.id, action: "user.2fa_disabled", entityType: "user", entityId: u.id, summary: "Mematikan verifikasi dua langkah" });
     await notifySecurity(u.id, "security.2fa_disabled", "Verifikasi dua langkah dimatikan", "Login ke akun Anda sekarang hanya memakai kata sandi. Kalau ini bukan Anda, segera ganti kata sandi.");
-    revalidatePath("/admin/profile/security");
+    revalidate("/admin/profile/security");
     return { ok: true, message: "Verifikasi dua langkah dimatikan" };
   } catch (e) {
     return fail(e);
@@ -104,7 +104,7 @@ export async function regenerateBackupCodesAction(input: { password: string; cod
     const { plain, hashes } = generateBackupCodes();
     await db.update(users).set({ backupCodes: hashes }).where(eq(users.id, u.id));
     await logActivity({ siteId: ctx.site.id, userId: u.id, action: "user.2fa_backup_regenerated", entityType: "user", entityId: u.id, summary: "Membuat kode cadangan 2FA baru" });
-    revalidatePath("/admin/profile/security");
+    revalidate("/admin/profile/security");
     return { ok: true, data: { backupCodes: plain }, message: "Kode cadangan baru dibuat. Kode lama tidak berlaku lagi." };
   } catch (e) {
     return fail(e);
@@ -126,7 +126,7 @@ export async function adminDisableTotpAction(userId: string): Promise<ActionResu
     await revokeAllSessions(userId);
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "user.2fa_reset", entityType: "user", entityId: userId, summary: `Mematikan verifikasi dua langkah milik ${u.name}` });
     await notifySecurity(userId, "security.2fa_reset", "Verifikasi dua langkah dimatikan oleh admin", `${ctx.user.name} mematikan verifikasi dua langkah akun Anda dan mengeluarkan semua sesi. Login lagi, lalu aktifkan kembali di Profil → Keamanan.`);
-    revalidatePath("/admin/users");
+    revalidate("/admin/users");
     return { ok: true, message: `Verifikasi dua langkah ${u.name} dimatikan` };
   } catch (e) {
     return fail(e);
@@ -143,7 +143,7 @@ export async function revokeSessionAction(sid: string): Promise<ActionResult> {
     const n = await revokeSession(ctx.user.id, z.uuid().parse(sid));
     if (!n) return { ok: false, error: "Sesi tidak ditemukan" };
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "user.session_revoked", entityType: "user", entityId: ctx.user.id, summary: "Mengeluarkan satu sesi login" });
-    revalidatePath("/admin/profile/security");
+    revalidate("/admin/profile/security");
     return { ok: true, message: "Perangkat dikeluarkan" };
   } catch (e) {
     return fail(e);
@@ -156,7 +156,7 @@ export async function revokeOtherSessionsAction(): Promise<ActionResult> {
     const session = await auth();
     const n = await revokeAllSessions(ctx.user.id, session?.sid);
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "user.sessions_revoked", entityType: "user", entityId: ctx.user.id, summary: `Mengeluarkan ${n} sesi lain` });
-    revalidatePath("/admin/profile/security");
+    revalidate("/admin/profile/security");
     return { ok: true, message: n ? `${n} perangkat lain dikeluarkan` : "Tidak ada sesi lain" };
   } catch (e) {
     return fail(e);
@@ -170,7 +170,7 @@ export async function saveNotifyPrefsAction(prefs: Record<string, boolean>): Pro
     const { ctx } = await me();
     const clean = Object.fromEntries(Object.keys(NOTIFY_CATEGORIES).map((k) => [k, !!prefs?.[k]]));
     await db.update(users).set({ notifyPrefs: clean }).where(eq(users.id, ctx.user.id));
-    revalidatePath("/admin/profile/security");
+    revalidate("/admin/profile/security");
     return { ok: true, message: "Preferensi notifikasi disimpan" };
   } catch (e) {
     return fail(e);

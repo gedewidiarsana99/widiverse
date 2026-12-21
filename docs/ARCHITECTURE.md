@@ -365,6 +365,17 @@ Fitur ini menyamarkan alamat, bukan pengganti keamanan. Password kuat dan batas 
   - Dimensi yang dicatat: referrer, kampanye UTM, perangkat, browser, OS, dan negara.
   - Negara diambil dari header CDN (`cf-ipcountry` dll.). Tanpa CDN, negara tidak tercatat.
   - Data yang lebih tua dari 400 hari dipangkas, dan statistik tidak ikut backup.
+- **Cache data publik** (`src/lib/public-cache.ts`, `unstable_cache`):
+  - Yang di-cache: pengaturan situs, pencarian situs berdasarkan domain, konfigurasi tema, daftar artikel, artikel, halaman, artikel terkait/sebelum-sesudah, kategori, menu, widget, dan direktori situs. Hasilnya dipakai bersama antar-request, disimpan di `.next/cache`.
+  - Tidak di-cache: pencarian (`?q=`), pratinjau draf, komentar, dan seluruh admin kecuali pengaturan.
+  - Setiap aksi admin memanggil `revalidate()` (pengganti `revalidatePath`), yang juga mengosongkan tag `public-content`. Perubahan dari admin langsung tampil.
+  - Jaring pengaman: entri kedaluwarsa sendiri setelah 5 menit. Ini menangani perubahan di luar aplikasi (seed, SQL), jumlah view untuk urutan "populer", dan artikel terjadwal saat cron tidak berjalan.
+  - Kunci cache memuat `BUILD_ID`, jadi setiap deploy mulai dengan cache kosong.
+  - `unstable_cache` menyimpan JSON; `Date` dikodekan lalu dihidupkan kembali, sehingga tipe datanya sama dengan versi tanpa cache.
+- **Cron** (`GET|POST /api/cron`, `src/modules/cron/service.ts`), dipanggil setiap 5 menit dari cron hosting. Perintah lengkap beserta tokennya ada di **Pengaturan → Tugas terjadwal**. Tokennya `CRON_SECRET`, atau, jika kosong, diturunkan dari `AUTH_SECRET`.
+  - Artikel/halaman terjadwal yang waktunya lewat diubah menjadi `published`, lalu webhook, newsletter otomatis, catatan aktivitas, dan pengosongan cache dijalankan.
+  - Kampanye newsletter yang macet di status "mengirim" dilanjutkan.
+  - Jalannya tidak tumpang tindih, dan hasil terakhir ditampilkan di halaman Pengaturan.
 - Rate limiter dan cache saat ini berjalan in-memory per proses. Untuk menjalankan beberapa instance, ganti `src/lib/rate-limit.ts` dengan Redis (service-nya sudah disiapkan dalam bentuk komentar di `docker-compose.yml`).
 
 ## 12. Batasan yang diketahui
@@ -377,7 +388,7 @@ Fitur ini menyamarkan alamat, bukan pengganti keamanan. Password kuat dan batas 
 - Belum ada page builder visual. Yang ada adalah blok pakai ulang (`[blok:kode]`) dan widget.
 - Multibahasa: beranda, arsip, pencarian, dan RSS menampilkan semua bahasa bercampur. URL tidak diberi awalan bahasa.
 - Newsletter:
-  - Artikel terjadwal yang terbit sendiri (tanpa disimpan dari admin) tidak memicu kiriman otomatis. Kirim manual lewat **Kampanye baru → Mulai dari artikel**.
+  - Artikel terjadwal baru dikirim otomatis setelah cron berjalan (lihat bagian 11). Tanpa cron, kirim manual lewat **Kampanye baru → Mulai dari artikel**.
   - Setiap email membuka koneksi SMTP baru.
-  - Penanda "sedang dikirim" hanya ada di memori proses: setelah restart, kampanye yang belum selesai harus diteruskan dengan tombol **Lanjutkan**.
+  - Penanda "sedang dikirim" hanya ada di memori proses. Setelah restart, kampanye yang belum selesai diteruskan oleh cron atau tombol **Lanjutkan**.
 - Plugin hanya plugin bawaan di kode, belum bisa mengunggah plugin.

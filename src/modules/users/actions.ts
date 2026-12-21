@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { and, eq, isNull, ne, or } from "drizzle-orm";
 import { z } from "zod";
@@ -9,6 +8,7 @@ import { assertPermission, PermissionError } from "@/lib/rbac";
 import { logActivity } from "@/lib/activity";
 import { sanitizePlain } from "@/lib/sanitize";
 import type { ActionResult } from "@/lib/utils";
+import { revalidate } from "@/lib/public-cache";
 
 const password = z.string().min(8, "Minimal 8 karakter").max(128).regex(/[A-Za-z]/, "Harus mengandung huruf").regex(/[0-9]/, "Harus mengandung angka");
 
@@ -59,7 +59,7 @@ export async function saveUserAction(input: UserInput): Promise<ActionResult<{ i
     }
     await db.insert(siteMembers).values({ siteId: ctx.site.id, userId: id, roleId: role.id }).onConflictDoUpdate({ target: [siteMembers.siteId, siteMembers.userId], set: { roleId: role.id } });
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: v.id ? "user.updated" : "user.created", entityType: "user", entityId: id, summary: `${v.id ? "Memperbarui" : "Menambahkan"} pengguna ${v.name} (${role.name})` });
-    revalidatePath("/admin/users");
+    revalidate("/admin/users");
     return { ok: true, data: { id }, message: "Pengguna disimpan" };
   } catch (e) {
     return err(e);
@@ -78,7 +78,7 @@ export async function removeUserAction(userId: string): Promise<ActionResult> {
     const [other] = await db.select().from(siteMembers).where(eq(siteMembers.userId, userId)).limit(1);
     if (!other) await db.update(users).set({ deletedAt: new Date() }).where(eq(users.id, userId));
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "user.removed", entityType: "user", entityId: userId, summary: "Menghapus pengguna dari website" });
-    revalidatePath("/admin/users");
+    revalidate("/admin/users");
     return { ok: true, message: "Pengguna dihapus dari website" };
   } catch (e) {
     return err(e);
@@ -133,7 +133,7 @@ export async function updateProfileAction(input: z.input<typeof profileSchema>):
       await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "user.password_changed", entityType: "user", entityId: ctx.user.id, summary: `Mengganti kata sandi (${signedOut} sesi lain dikeluarkan)` });
       await notifySecurity(ctx.user.id, "security.password_changed", "Kata sandi diganti", "Kata sandi akun Anda baru saja diganti dan semua perangkat lain sudah dikeluarkan. Kalau ini bukan Anda, segera atur ulang kata sandi.");
     }
-    revalidatePath("/admin", "layout");
+    revalidate("/admin", "layout");
     return { ok: true, message: v.newPassword ? `Profil dan kata sandi diperbarui${signedOut ? `; ${signedOut} perangkat lain dikeluarkan` : ""}. Pakai kata sandi baru saat login berikutnya.` : "Profil diperbarui" };
   } catch (e) {
     return err(e);

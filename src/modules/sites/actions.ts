@@ -1,6 +1,5 @@
 "use server";
 /** Multi-website (tenant) management — super admins only. */
-import { revalidatePath } from "next/cache";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
@@ -9,6 +8,7 @@ import { assertPermission, PermissionError } from "@/lib/rbac";
 import { logActivity } from "@/lib/activity";
 import { defaultSettings } from "@/lib/settings-schema";
 import { slugify, type ActionResult } from "@/lib/utils";
+import { revalidate } from "@/lib/public-cache";
 
 const domainRe = /^(?=.{1,253}$)(localhost|(\d{1,3}\.){3}\d{1,3}|([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})$/;
 
@@ -51,7 +51,7 @@ export async function saveSiteAction(input: z.input<typeof schema>): Promise<Act
       await tx.insert(siteDomains).values(v.domains.map((domain, i) => ({ siteId: id!, domain, isPrimary: i === 0 })));
     });
     await logActivity({ siteId: id!, userId: ctx.user.id, action: v.id ? "site.updated" : "site.created", summary: `${v.id ? "Memperbarui" : "Membuat"} website ${v.name}` });
-    revalidatePath("/admin", "layout");
+    revalidate("/admin", "layout");
     return { ok: true, data: { id: id! }, message: "Website disimpan" };
   } catch (e) {
     return { ok: false, error: e instanceof PermissionError ? e.message : e instanceof z.ZodError ? e.issues[0].message : "Gagal menyimpan" };
@@ -68,7 +68,7 @@ export async function deleteSiteAction(id: string): Promise<ActionResult> {
     await db.update(sites).set({ deletedAt: new Date() }).where(eq(sites.id, id));
     await db.delete(siteDomains).where(eq(siteDomains.siteId, id));
     await logActivity({ siteId: null, userId: ctx.user.id, action: "site.deleted", summary: `Menghapus website ${site.name}` });
-    revalidatePath("/admin", "layout");
+    revalidate("/admin", "layout");
     return { ok: true, message: "Website dinonaktifkan" };
   } catch (e) {
     return { ok: false, error: e instanceof PermissionError ? e.message : "Gagal" };

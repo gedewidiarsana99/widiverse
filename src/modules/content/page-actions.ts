@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { dispatchWebhook } from "@/lib/webhooks";
 import { cleanLanguage, resolveTranslationGroup } from "./translations";
@@ -12,6 +11,7 @@ import { sanitizeContent } from "@/lib/sanitize";
 import type { ActionResult } from "@/lib/utils";
 import { pageInputSchema, zodFieldErrors, type PageInput } from "./schemas";
 import { parseDate, saveRevision, uniqueSlug } from "./helpers";
+import { revalidate } from "@/lib/public-cache";
 
 function fail(e: unknown): ActionResult<never> {
   if (e instanceof PermissionError) return { ok: false, error: e.message };
@@ -56,7 +56,7 @@ export async function savePageAction(input: PageInput): Promise<ActionResult<{ i
       const event = existing?.status === "published" ? "page.updated" : "page.published";
       after(() => dispatchWebhook(siteId, event, { id, title: v.title, slug, status }));
     }
-    revalidatePath("/", "layout");
+    revalidate("/", "layout");
     return { ok: true, data: { id, slug, status }, message: "Halaman tersimpan" };
   } catch (e) {
     return fail(e);
@@ -90,7 +90,7 @@ export async function deletePagesAction(ids: string[], permanent = false): Promi
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: permanent ? "page.deleted" : "page.trashed", entityType: "page", summary: `${permanent ? "Menghapus" : "Membuang"} ${ids.length} halaman` });
     const siteId = ctx.site.id;
     if (!permanent) after(() => dispatchWebhook(siteId, "page.deleted", { ids }));
-    revalidatePath("/", "layout");
+    revalidate("/", "layout");
     return { ok: true, message: permanent ? "Halaman dihapus permanen" : "Halaman dipindahkan ke tempat sampah" };
   } catch (e) {
     return fail(e);
@@ -101,7 +101,7 @@ export async function restorePagesAction(ids: string[]): Promise<ActionResult> {
   try {
     const ctx = await assertPermission("pages.manage");
     await db.update(pages).set({ status: "draft", deletedAt: null }).where(and(eq(pages.siteId, ctx.site.id), inArray(pages.id, ids)));
-    revalidatePath("/admin/pages");
+    revalidate("/admin/pages");
     return { ok: true, message: "Halaman dipulihkan" };
   } catch (e) {
     return fail(e);

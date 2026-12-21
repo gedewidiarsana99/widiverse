@@ -4,10 +4,10 @@
  *   DELETE ?userId=…  (optional)                                             → { ok }
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { revalidatePath } from "next/cache";
 import { getAdminContext } from "@/lib/rbac";
 import { rateLimit } from "@/lib/rate-limit";
 import { AvatarError, assertCanEditAvatar, deleteAvatar, saveAvatar } from "@/modules/users/avatar";
+import { revalidate } from "@/lib/public-cache";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     const file = form.get("file");
     if (!(file instanceof File)) throw new AvatarError("File foto tidak ditemukan.");
     const url = await saveAvatar(ctx, userId, file);
-    revalidatePath("/", "layout");
+    revalidate("/", "layout");
     return NextResponse.json({ url });
   } catch (e) {
     return fail(e);
@@ -45,7 +45,7 @@ export async function DELETE(req: NextRequest) {
   try {
     const { ctx, userId } = await target(req, req.nextUrl.searchParams.get("userId"));
     await deleteAvatar(ctx, userId);
-    revalidatePath("/", "layout");
+    revalidate("/", "layout");
     return NextResponse.json({ ok: true });
   } catch (e) {
     return fail(e);

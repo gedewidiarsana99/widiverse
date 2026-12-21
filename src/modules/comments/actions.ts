@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { headers } from "next/headers";
 import { and, eq, gt, inArray, or } from "drizzle-orm";
@@ -14,6 +13,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { plainText } from "@/lib/sanitize";
 import { auth } from "@/auth";
 import type { ActionResult } from "@/lib/utils";
+import { revalidate } from "@/lib/public-cache";
 
 /* ---------------- Email notification ---------------- */
 
@@ -122,7 +122,7 @@ export async function submitCommentAction(_: unknown, formData: FormData): Promi
     authorName: name || "Anonim", authorEmail: email || "anon@invalid", authorUrl: null, content, status,
     ip, userAgent: h.get("user-agent")?.slice(0, 300) ?? null,
   }).returning({ id: comments.id });
-  revalidatePath("/", "layout");
+  revalidate("/", "layout");
   if (status !== "spam") {
     const commenterId = session?.user?.id ?? null;
     if (status === "pending") {
@@ -148,8 +148,8 @@ export async function moderateCommentsAction(ids: string[], action: "approved" |
     const scope = and(eq(comments.siteId, ctx.site.id), inArray(comments.id, ids));
     if (action === "delete") await db.delete(comments).where(scope);
     else await db.update(comments).set({ status: action }).where(scope);
-    revalidatePath("/admin/comments");
-    revalidatePath("/", "layout");
+    revalidate("/admin/comments");
+    revalidate("/", "layout");
     return { ok: true, message: action === "delete" ? "Komentar dihapus" : "Status komentar diperbarui" };
   } catch (e) {
     return { ok: false, error: e instanceof PermissionError ? e.message : "Gagal" };
@@ -165,8 +165,8 @@ export async function replyCommentAction(parentId: string, content: string): Pro
     if (!parent) return { ok: false, error: "Komentar tidak ditemukan" };
     await db.update(comments).set({ status: "approved" }).where(eq(comments.id, parentId));
     await db.insert(comments).values({ siteId: ctx.site.id, postId: parent.postId, parentId, userId: ctx.user.id, authorName: ctx.user.name, authorEmail: ctx.user.email, content: text, status: "approved" });
-    revalidatePath("/admin/comments");
-    revalidatePath("/", "layout");
+    revalidate("/admin/comments");
+    revalidate("/", "layout");
     return { ok: true, message: "Balasan terkirim" };
   } catch (e) {
     return { ok: false, error: e instanceof PermissionError ? e.message : "Gagal" };

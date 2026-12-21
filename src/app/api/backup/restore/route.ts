@@ -2,10 +2,10 @@
  * POST /api/backup/restore — multipart: file (backup ZIP), confirm ("PULIHKAN").
  * With dryRun=1 only checks the archive and returns its summary.
  */
-import { revalidatePath } from "next/cache";
 import { BackupError, inspectBackup, restoreBackup } from "@/modules/backup/service";
 import { getBackupContext, json } from "@/modules/backup/access";
 import { logActivity } from "@/lib/activity";
+import { revalidate } from "@/lib/public-cache";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
     if (form.get("confirm") !== "PULIHKAN") return json({ error: "Ketik PULIHKAN untuk konfirmasi." }, 400);
     const report = await restoreBackup(ctx, bytes);
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "backup.restored", summary: `Memulihkan backup ${file.name}`, meta: { counts: report.counts, files: report.files, createdUsers: report.createdUsers.length } });
-    revalidatePath("/", "layout");
+    revalidate("/", "layout");
     return json({ report });
   } catch (e) {
     if (e instanceof BackupError) return json({ error: e.message }, 400);

@@ -17,6 +17,7 @@ import { themeConfigSchema, type CategoryInfo, type SiteDirectory, type MenuLink
 import { THEME_MANIFESTS } from "@/themes/manifests";
 import { getBlockHtml } from "@/modules/blocks/service";
 import { listTranslations } from "@/modules/content/translations";
+import { publicCache } from "@/lib/public-cache";
 
 export const THEME_PREVIEW_COOKIE = "cms_theme_preview";
 
@@ -32,13 +33,17 @@ export const resolveTheme = cache(async (site: PublicSite): Promise<{ key: strin
     const ctx = await getAdminContext();
     if (ctx?.can("themes.manage") && ctx.site.id === site.id) { key = preview; previewing = true; }
   }
+  return { key, previewing, ...(await themeConfigFor(site.id, key)) };
+});
+
+const themeConfigFor = publicCache("theme-config", async (siteId: string, key: string): Promise<{ codeTheme: string; config: ThemeConfig }> => {
   const [row] = await db.select().from(themes).where(eq(themes.key, key));
   const codeTheme = row?.baseTheme ?? (THEME_MANIFESTS.some((m) => m.key === key) ? key : "default");
   const base = THEME_MANIFESTS.find((m) => m.key === codeTheme)?.defaults ?? {};
   const uploaded = (row?.manifest as { defaults?: Partial<ThemeConfig> } | undefined)?.defaults ?? {};
-  const [saved] = await db.select().from(themeSettings).where(and(eq(themeSettings.siteId, site.id), eq(themeSettings.themeKey, key)));
+  const [saved] = await db.select().from(themeSettings).where(and(eq(themeSettings.siteId, siteId), eq(themeSettings.themeKey, key)));
   const parsed = themeConfigSchema.safeParse({ ...base, ...(row?.baseTheme ? uploaded : {}), ...(saved?.settings ?? {}) });
-  return { key, codeTheme, config: parsed.success ? parsed.data : themeConfigSchema.parse(base), previewing };
+  return { codeTheme, config: parsed.success ? parsed.data : themeConfigSchema.parse(base) };
 });
 
 /* ---------------- Post cards ---------------- */
@@ -80,7 +85,13 @@ export type PostQuery = {
   featured?: boolean;
 };
 
+/** Live posts for listings. Shared between requests except for searches (endless distinct keys). */
 export async function listPublishedPosts(qy: PostQuery) {
+  return qy.q ? queryPublishedPosts(qy) : cachedPublishedPosts(qy);
+}
+const cachedPublishedPosts = publicCache("posts-list", (qy: PostQuery) => queryPublishedPosts(qy));
+
+async function queryPublishedPosts(qy: PostQuery) {
   const settings = await getSettings(qy.siteId);
   const perPage = qy.perPage ?? settings.reading.postsPerPage;
   const page = Math.max(1, qy.page ?? 1);
@@ -113,7 +124,13 @@ export async function listPublishedPosts(qy: PostQuery) {
   return { posts: await toCards(rows, settings.writing.permalinkStructure), total, page, totalPages: Math.max(1, Math.ceil(total / perPage)) };
 }
 
+/** A live post by slug; previews (`includeDrafts`) always read the database. */
 export async function getPublishedPost(siteId: string, slug: string, opts: { includeDrafts?: boolean; id?: string } = {}) {
+  return opts.includeDrafts ? queryPost(siteId, slug, opts) : cachedPost(siteId, slug, opts);
+}
+const cachedPost = publicCache("post", (siteId: string, slug: string, opts: { id?: string }) => queryPost(siteId, slug, opts));
+
+async function queryPost(siteId: string, slug: string, opts: { includeDrafts?: boolean; id?: string }) {
   const [post] = await db
     .select()
     .from(posts)
@@ -137,7 +154,7 @@ export async function getPublishedPost(siteId: string, slug: string, opts: { inc
   };
 }
 
-export async function getRelatedPosts(siteId: string, postId: string, categoryIds: string[], tagIds: string[], limit = 3) {
+export const getRelatedPosts = publicCache("related", async function getRelatedPosts(siteId: string, postId: string, categoryIds: string[], tagIds: string[], limit: number = 3) {
   const settings = await getSettings(siteId);
   const related = categoryIds.length || tagIds.length
     ? await db
@@ -152,10 +169,10 @@ export async function getRelatedPosts(siteId: string, postId: string, categoryId
         .limit(limit)
     : [];
   return toCards(related, settings.writing.permalinkStructure);
-}
+});
 
 /** Previous (older) and next (newer) live posts, for single-post navigation. */
-export async function getAdjacentPosts(siteId: string, postId: string, publishedAt: Date | null) {
+export const getAdjacentPosts = publicCache("adjacent", async function getAdjacentPosts(siteId: string, postId: string, publishedAt: Date | null) {
   if (!publishedAt) return { prev: null, next: null };
   const settings = await getSettings(siteId);
   const pick = { id: posts.id, title: posts.title, slug: posts.slug, publishedAt: posts.publishedAt };
@@ -166,21 +183,21 @@ export async function getAdjacentPosts(siteId: string, postId: string, published
   ]);
   const to = (r?: typeof prev) => (r ? { title: r.title, url: postPath(r, settings.writing.permalinkStructure) } : null);
   return { prev: to(prev), next: to(next) };
-}
+});
 
 const liveCount = (col: string) =>
   sql<number>`(select count(*)::int from post_categories pc join posts p on p.id = pc.post_id where pc.category_id = ${sql.raw(col)} and p.status in ('published','scheduled') and p.published_at <= now() and p.deleted_at is null)`;
 
-export const getCategoryInfos = cache(async (siteId: string): Promise<CategoryInfo[]> =>
+export const getCategoryInfos = cache(publicCache("category-infos", async (siteId: string): Promise<CategoryInfo[]> =>
   db
     .select({ id: categories.id, name: categories.name, slug: categories.slug, description: categories.description, parentId: categories.parentId, count: liveCount('"categories"."id"') })
     .from(categories)
     .where(eq(categories.siteId, siteId))
     .orderBy(asc(categories.name)),
-);
+));
 
 /** Data for the `/category` index: every category with its newest posts. */
-export async function getCategoriesIndex(siteId: string, perCategory = 3) {
+export const getCategoriesIndex = publicCache("categories-index", async function getCategoriesIndex(siteId: string, perCategory: number = 3) {
   const settings = await getSettings(siteId);
   const cats = await getCategoryInfos(siteId);
   return Promise.all(
@@ -195,9 +212,9 @@ export async function getCategoriesIndex(siteId: string, perCategory = 3) {
       return { ...c, latest: rows.map((r) => ({ title: r.title, publishedAt: r.publishedAt, url: postPath(r, settings.writing.permalinkStructure) })) };
     }),
   );
-}
+});
 
-const getDirectory = cache(async (siteId: string): Promise<SiteDirectory> => {
+const getDirectory = cache(publicCache("directory", async (siteId: string): Promise<SiteDirectory> => {
   const live = and(eq(posts.siteId, siteId), isLive(), isNull(posts.deletedAt));
   const [cats, popularTags, recent, [owner], [{ total }]] = await Promise.all([
     getCategoryInfos(siteId),
@@ -222,9 +239,15 @@ const getDirectory = cache(async (siteId: string): Promise<SiteDirectory> => {
     db.select({ total: count() }).from(posts).where(live),
   ]);
   return { totalPosts: total, categories: cats, popularTags, recentPosts: recent.posts, owner: owner ?? null };
-});
+}));
 
+/** A live page by slug; previews always read the database. */
 export async function getPublishedPage(siteId: string, slug: string, opts: { includeDrafts?: boolean; id?: string } = {}) {
+  return opts.includeDrafts ? queryPage(siteId, slug, opts) : cachedPage(siteId, slug, opts);
+}
+const cachedPage = publicCache("page", (siteId: string, slug: string, opts: { id?: string }) => queryPage(siteId, slug, opts));
+
+async function queryPage(siteId: string, slug: string, opts: { includeDrafts?: boolean; id?: string }) {
   const [page] = await db
     .select()
     .from(pages)
@@ -250,14 +273,14 @@ function buildTree(items: { id: string; parentId: string | null; label: string; 
   return roots;
 }
 
-async function menuFor(siteId: string, location: string) {
+const menuFor = publicCache("menu", async (siteId: string, location: string) => {
   const [menu] = await db.select().from(menus).where(and(eq(menus.siteId, siteId), eq(menus.location, location))).limit(1);
   if (!menu) return [];
   const items = await db.select().from(menuItems).where(eq(menuItems.menuId, menu.id)).orderBy(asc(menuItems.sortOrder));
   return buildTree(items);
-}
+});
 
-async function resolveWidgets(siteId: string, area: string, social: { network: string; url: string }[]): Promise<WidgetData[]> {
+const resolveWidgets = publicCache("widgets", async (siteId: string, area: string, social: { network: string; url: string }[]): Promise<WidgetData[]> => {
   const rows = await db.select().from(widgets).where(and(eq(widgets.siteId, siteId), eq(widgets.area, area), eq(widgets.isActive, true))).orderBy(asc(widgets.sortOrder));
   const out: WidgetData[] = [];
   for (const w of rows) {
@@ -299,7 +322,7 @@ async function resolveWidgets(siteId: string, area: string, social: { network: s
     }
   }
   return out;
-}
+});
 
 export const getSiteContext = cache(async (site: PublicSite): Promise<SiteContext & { themeKey: string; codeTheme: string; previewing: boolean }> => {
   const settings = await getSettings(site.id);

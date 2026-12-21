@@ -1,6 +1,5 @@
 "use server";
 /** Server actions for reusable blocks (blocks.manage). */
-import { revalidatePath } from "next/cache";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
@@ -9,6 +8,7 @@ import { assertPermission, PermissionError } from "@/lib/rbac";
 import { logActivity } from "@/lib/activity";
 import { sanitizeContent } from "@/lib/sanitize";
 import { slugify, type ActionResult } from "@/lib/utils";
+import { revalidate } from "@/lib/public-cache";
 
 function fail(e: unknown): ActionResult<never> {
   if (e instanceof PermissionError) return { ok: false, error: e.message };
@@ -40,7 +40,7 @@ export async function saveBlockAction(input: z.input<typeof blockSchema>): Promi
       [{ id }] = await db.insert(reusableBlocks).values({ ...values, siteId: ctx.site.id }).returning({ id: reusableBlocks.id });
     }
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: v.id ? "block.updated" : "block.created", entityType: "block", entityId: id, summary: `${v.id ? "Memperbarui" : "Membuat"} blok “${v.name}”` });
-    revalidatePath("/", "layout");
+    revalidate("/", "layout");
     return { ok: true, data: { id: id!, key }, message: "Blok disimpan" };
   } catch (e) {
     return fail(e);
@@ -53,7 +53,7 @@ export async function deleteBlockAction(id: string): Promise<ActionResult> {
     const [b] = await db.delete(reusableBlocks).where(and(eq(reusableBlocks.id, z.uuid().parse(id)), eq(reusableBlocks.siteId, ctx.site.id))).returning({ name: reusableBlocks.name });
     if (!b) return { ok: false, error: "Blok tidak ditemukan" };
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "block.deleted", entityType: "block", entityId: id, summary: `Menghapus blok “${b.name}”` });
-    revalidatePath("/", "layout");
+    revalidate("/", "layout");
     return { ok: true, message: "Blok dihapus" };
   } catch (e) {
     return fail(e);

@@ -19,7 +19,9 @@ import { stripHtml, truncate } from "@/lib/utils";
 
 export const newToken = () => randomBytes(24).toString("base64url");
 
-const running = new Set<string>();
+// Shared through globalThis: route handlers and server actions may load separate copies of this module.
+const g = globalThis as unknown as { __cmsNewsletterRunning?: Set<string> };
+const running = (g.__cmsNewsletterRunning ??= new Set<string>());
 export const isRunning = (campaignId: string) => running.has(campaignId);
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);

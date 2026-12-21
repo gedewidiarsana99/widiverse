@@ -4,7 +4,6 @@
  * actions and revision restore. Every action validates input with Zod and
  * enforces RBAC + tenant scoping.
  */
-import { revalidatePath } from "next/cache";
 import { dispatchWebhook } from "@/lib/webhooks";
 import { cleanLanguage, resolveTranslationGroup } from "./translations";
 import { after } from "next/server";
@@ -19,6 +18,7 @@ import { sanitizeContent } from "@/lib/sanitize";
 import { slugify, stripHtml, truncate, type ActionResult } from "@/lib/utils";
 import { postInputSchema, zodFieldErrors, type PostInput } from "./schemas";
 import { parseDate, saveRevision, uniqueSlug } from "./helpers";
+import { revalidate } from "@/lib/public-cache";
 
 function fail(e: unknown): ActionResult<never> {
   if (e instanceof PermissionError) return { ok: false, error: e.message };
@@ -39,7 +39,7 @@ async function loadOwned(ctx: AdminContext, id: string, mode: "edit" | "delete")
 }
 
 function revalidatePublic() {
-  revalidatePath("/", "layout");
+  revalidate("/", "layout");
 }
 
 export async function savePostAction(input: PostInput): Promise<ActionResult<{ id: string; slug: string; status: string }>> {
@@ -165,7 +165,7 @@ export async function savePostAction(input: PostInput): Promise<ActionResult<{ i
       }
     }
     revalidatePublic();
-    revalidatePath("/admin/posts");
+    revalidate("/admin/posts");
     return { ok: true, data: { id, slug, status }, message: status === "published" ? "Artikel diterbitkan" : status === "scheduled" ? "Artikel dijadwalkan" : status === "pending" && existing?.status !== "pending" ? "Dikirim untuk review" : "Tersimpan" };
   } catch (e) {
     return fail(e);
@@ -201,7 +201,7 @@ export async function trashPostsAction(ids: string[]): Promise<ActionResult> {
     const siteId = ctx.site.id;
     after(() => dispatchWebhook(siteId, "post.deleted", { ids }));
     revalidatePublic();
-    revalidatePath("/admin/posts");
+    revalidate("/admin/posts");
     return { ok: true, message: `${ids.length} artikel dipindahkan ke tempat sampah` };
   } catch (e) {
     return fail(e);
@@ -215,7 +215,7 @@ export async function restorePostsAction(ids: string[]): Promise<ActionResult> {
       await loadOwned(ctx, id, "delete");
       await db.update(posts).set({ status: "draft", deletedAt: null }).where(eq(posts.id, id));
     }
-    revalidatePath("/admin/posts");
+    revalidate("/admin/posts");
     return { ok: true, message: `${ids.length} artikel dipulihkan sebagai draf` };
   } catch (e) {
     return fail(e);
@@ -232,7 +232,7 @@ export async function deletePostsPermanentlyAction(ids: string[]): Promise<Actio
       await db.delete(posts).where(eq(posts.id, id));
     }
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "post.deleted", entityType: "post", summary: `Menghapus permanen ${ids.length} artikel` });
-    revalidatePath("/admin/posts");
+    revalidate("/admin/posts");
     return { ok: true, message: "Artikel dihapus permanen" };
   } catch (e) {
     return fail(e);
@@ -248,7 +248,7 @@ export async function bulkStatusAction(ids: string[], status: "draft" | "publish
     }
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "post.bulk_status", entityType: "post", summary: `Mengubah status ${ids.length} artikel menjadi ${status}` });
     revalidatePublic();
-    revalidatePath("/admin/posts");
+    revalidate("/admin/posts");
     return { ok: true, message: `Status ${ids.length} artikel diperbarui` };
   } catch (e) {
     return fail(e);

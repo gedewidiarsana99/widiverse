@@ -1,7 +1,6 @@
 "use server";
 /** API keys and webhooks (api.manage). A key is shown once; only its SHA-256 hash is stored. */
 import { createHash, randomBytes } from "node:crypto";
-import { revalidatePath } from "next/cache";
 import { and, count, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
@@ -10,6 +9,7 @@ import { assertPermission, PermissionError } from "@/lib/rbac";
 import { logActivity } from "@/lib/activity";
 import { assertPublicUrl, deliver, WEBHOOK_EVENTS } from "@/lib/webhooks";
 import type { ActionResult } from "@/lib/utils";
+import { revalidate } from "@/lib/public-cache";
 
 function fail(e: unknown): ActionResult<never> {
   if (e instanceof PermissionError) return { ok: false, error: e.message };
@@ -17,7 +17,7 @@ function fail(e: unknown): ActionResult<never> {
   console.error(e);
   return { ok: false, error: "Terjadi kesalahan pada server." };
 }
-const done = () => revalidatePath("/admin/api");
+const done = () => revalidate("/admin/api");
 
 export async function createApiKeyAction(name: string): Promise<ActionResult<{ key: string }>> {
   try {

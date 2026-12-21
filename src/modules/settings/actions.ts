@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { sites } from "@/db/schema";
@@ -8,6 +7,7 @@ import { saveSettingsGroup } from "@/lib/settings";
 import { logActivity } from "@/lib/activity";
 import { settingsSchemas, type SettingsGroup } from "@/lib/settings-schema";
 import type { ActionResult } from "@/lib/utils";
+import { revalidate } from "@/lib/public-cache";
 
 export async function saveSettingsAction(group: SettingsGroup, values: unknown): Promise<ActionResult> {
   try {
@@ -28,7 +28,7 @@ export async function saveSettingsAction(group: SettingsGroup, values: unknown):
     await saveSettingsGroup(ctx.site.id, group, parsed.data as never);
     if (group === "general") await db.update(sites).set({ name: (parsed.data as { siteName: string }).siteName }).where(eq(sites.id, ctx.site.id));
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "settings.updated", summary: `Memperbarui pengaturan ${group}` });
-    revalidatePath("/", "layout");
+    revalidate("/", "layout");
     return { ok: true, message: "Pengaturan disimpan" };
   } catch (e) {
     return { ok: false, error: e instanceof PermissionError ? e.message : "Gagal menyimpan" };
