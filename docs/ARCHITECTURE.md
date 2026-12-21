@@ -72,6 +72,41 @@ Aturan tambahannya:
 - **Preview:** `/preview/post/[id]` dan `/preview/page/[id]` hanya bisa dibuka oleh pengguna yang boleh mengedit konten tersebut.
 - **Sanitasi:** HTML dari editor dibersihkan dengan `sanitize-html` (`src/lib/sanitize.ts`). Satu-satunya iframe yang diizinkan adalah YouTube (nocookie).
 
+### Alur kerja redaksi
+- Artikel punya **reviewer** (`posts.assignee_id`, dipilih dari anggota situs yang punya `posts.edit_any`) dan **penulis pendamping** (`post_authors`).
+  - Penulis pendamping boleh mengedit tetapi tidak boleh menghapus.
+  - Semua penulis tampil di byline dan JSON-LD.
+- **Catatan redaksi** (`post_notes`) hanya terlihat di admin. Peserta artikel mendapat notifikasi saat ada catatan baru.
+- Daftar artikel punya tab "Ditugaskan ke saya". Pengguna tanpa `posts.edit_any` melihat artikel tempat ia menjadi penulis, penulis pendamping, atau reviewer.
+
+### Jenis konten kustom
+- `content_types` mendefinisikan jenis konten (key = awalan URL) dan daftar field-nya dalam `fields` (jsonb).
+  - Jenis field: teks, teks panjang, angka, tanggal, URL, email, gambar (disimpan sebagai URL), pilihan, dan ya/tidak.
+  - Validasinya ada di `src/modules/entries/fields.ts`.
+- `entries` berisi judul, konten, ringkasan, gambar unggulan, SEO, jadwal, dan nilai field.
+- URL publik:
+  - `/<key>` menampilkan arsip, kalau `has_archive` aktif.
+  - `/<key>/<slug>` menampilkan entri.
+  - Keduanya di-resolve di `[...slug]/page.tsx` **setelah** halaman dan artikel, jadi konten lama tidak pernah tertimpa. Key yang dipakai sistem ditolak.
+- Entri dirender dengan template `Page` dan `Listing` dari tema aktif. Field tampil sebagai `<dl class="cms-fields">` (sudah di-escape) di atas konten.
+- Izin: `types.manage` untuk mendefinisikan jenis, `entries.manage` untuk mengisi entri. Entri ikut di sitemap, pratinjau (`/preview/entry/[id]`), dan backup.
+- Field kustom hanya tersedia untuk jenis konten kustom. Artikel dan halaman biasa belum memilikinya.
+
+### API publik & webhook
+- `GET /api/v1/...` (`src/app/api/v1/[...path]/route.ts`) hanya bisa membaca, dan hanya konten yang sudah terbit.
+  - Endpoint: `site`, `posts`, `pages`, `categories`, `tags`, `types`, `entries/<jenis>`.
+  - Mati secara bawaan; diaktifkan di **API & Webhook** (izin `api.manage`).
+  - Autentikasi dengan `Authorization: Bearer <key>` atau `X-API-Key`. Kunci hanya ditampilkan sekali, dan yang disimpan di database hanya hash SHA-256-nya.
+  - Akses tanpa kunci dan CORS bisa diatur. Batasnya 120 permintaan per menit.
+- Webhook (`src/lib/webhooks.ts`) dikirim lewat `after()` untuk peristiwa:
+  - artikel, halaman, dan entri yang terbit, diperbarui, atau dihapus;
+  - komentar baru;
+  - pesan kontak baru.
+- Setiap kiriman ditandatangani `X-CMS-Signature: sha256=<HMAC body>`.
+  - URL ke jaringan internal (loopback, privat, link-local) dan redirect ditolak.
+  - Webhook dimatikan otomatis setelah 20 kali gagal berturut-turut.
+- API key dan webhook **tidak** ikut backup, karena berisi rahasia.
+
 ### Editor (Tiptap)
 `src/components/editor/` memakai StarterKit v3 (heading 1–6, mark, list, quote, code, link, underline), node custom `figure` (gambar dengan caption), YouTube, tabel, dan placeholder. Editor juga punya mode sumber HTML, impor Markdown (`tiptap-markdown`), penghitung kata, dan autosave dengan debounce.
 
@@ -83,6 +118,9 @@ Aturan tambahannya:
 3. Berkas disimpan lewat driver `storage`:
    - `local`: disimpan di `UPLOAD_DIR` dan disajikan oleh `/uploads/[...path]` dengan cache immutable. Path traversal diblokir.
    - `s3`: disimpan di bucket S3-compatible, dan URL publiknya diambil dari `S3_PUBLIC_URL`.
+
+### Folder media
+`media_folders` membentuk pohon folder. `media.folder_id` bersifat opsional; kalau folder dihapus, isinya dipindah ke folder induk. Pengguna tanpa `media.manage_any` hanya bisa memindahkan berkas miliknya sendiri. Folder ikut backup.
 
 ### Foto profil
 
@@ -279,6 +317,10 @@ Fitur ini menyamarkan alamat, bukan pengganti keamanan. Password kuat dan batas 
 
 - Gambar disajikan dalam format WebP dengan `srcset` responsif. `next/font` memuat font secara self-hosted.
 - View artikel dihitung lewat beacon `/api/track`, yang menambah `view_count` dan `site_stats_daily` tanpa menghalangi render.
+- Beacon yang sama mengisi `page_views_daily` (per path) dan `traffic_daily`, yang dipakai halaman **Statistik** (izin `analytics.view`).
+  - Dimensi yang dicatat: referrer, kampanye UTM, perangkat, browser, OS, dan negara.
+  - Negara diambil dari header CDN (`cf-ipcountry` dll.). Tanpa CDN, negara tidak tercatat.
+  - Data yang lebih tua dari 400 hari dipangkas, dan statistik tidak ikut backup.
 - Rate limiter dan cache saat ini berjalan in-memory per proses. Untuk menjalankan beberapa instance, ganti `src/lib/rate-limit.ts` dengan Redis (service-nya sudah disiapkan dalam bentuk komentar di `docker-compose.yml`).
 
 ## 12. Batasan yang diketahui
