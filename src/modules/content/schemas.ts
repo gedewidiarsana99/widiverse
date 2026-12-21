@@ -27,6 +27,8 @@ export const postInputSchema = z.object({
   allowComments: z.boolean().default(true),
   isFeatured: z.boolean().default(false),
   authorId: z.uuid().optional(),
+  assigneeId: z.uuid().nullable().optional(),
+  coAuthorIds: z.array(z.uuid()).max(10).optional(),
   seo: seoSchema.default({ title: "", description: "", canonical: "", ogImage: "", noindex: false, nofollow: false, noAds: false }),
 });
 export type PostInput = z.input<typeof postInputSchema>;

@@ -3,6 +3,10 @@ import { requireAdmin } from "@/lib/rbac";
 import { getSettings } from "@/lib/settings";
 import { getPublicBaseUrl } from "@/lib/site-url";
 import { getPostForEdit, listCategoriesTree, listSiteAuthors } from "@/modules/content/queries";
+import { asc, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { postNotes, users } from "@/db/schema";
+import { coAuthorsOf, listReviewers } from "@/modules/content/editorial";
 import { PostEditor } from "../post-editor";
 
 export const metadata = { title: "Edit Artikel" };
@@ -14,21 +18,30 @@ export default async function EditPostPage({ params }: { params: Promise<{ id: s
   const data = await getPostForEdit(ctx.site.id, id);
   if (!data) notFound();
   const { post } = data;
-  if (post.authorId !== ctx.user.id && !ctx.can("posts.edit_any")) forbidden();
+  const coAuthors = await coAuthorsOf(post.id);
+  if (post.authorId !== ctx.user.id && !ctx.can("posts.edit_any") && !coAuthors.some((c) => c.id === ctx.user.id)) forbidden();
 
-  const [cats, authors, settings] = await Promise.all([listCategoriesTree(ctx.site.id), listSiteAuthors(ctx.site.id), getSettings(ctx.site.id)]);
+  const [cats, authors, settings, reviewers, notes] = await Promise.all([
+    listCategoriesTree(ctx.site.id), listSiteAuthors(ctx.site.id), getSettings(ctx.site.id), listReviewers(ctx.site.id),
+    db.select({ id: postNotes.id, body: postNotes.body, createdAt: postNotes.createdAt, userId: postNotes.userId, userName: users.name })
+      .from(postNotes).leftJoin(users, eq(users.id, postNotes.userId)).where(eq(postNotes.postId, post.id)).orderBy(asc(postNotes.createdAt)),
+  ]);
   return (
     <PostEditor
       key={post.id}
       initial={{
         id: post.id, title: post.title, slug: post.slug, content: post.content, excerpt: post.excerpt ?? "", status: post.status === "trash" ? "draft" : post.status,
         publishedAt: post.publishedAt?.toISOString() ?? null, categoryIds: data.categoryIds, tags: data.tags, allowComments: post.allowComments,
-        isFeatured: post.isFeatured, authorId: post.authorId,
+        isFeatured: post.isFeatured, authorId: post.authorId, assigneeId: post.assigneeId, coAuthorIds: coAuthors.map((c) => c.id),
         seo: { title: "", description: "", canonical: "", ogImage: "", noindex: false, nofollow: false, ...post.seo },
       }}
       featuredImage={data.featuredImage}
       categories={cats}
       authors={authors}
+      reviewers={reviewers}
+      notes={notes}
+      currentUserId={ctx.user.id}
+      canEditCoAuthors={post.authorId === ctx.user.id || ctx.can("posts.edit_any")}
       revisions={data.revisions}
       canPublish={ctx.can("posts.publish")}
       canChangeAuthor={ctx.can("posts.edit_any")}

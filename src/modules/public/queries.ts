@@ -8,7 +8,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { and, asc, count, desc, eq, gt, ilike, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, media, menuItems, menus, pages, postCategories, postTags, posts, tags, themeSettings, themes, users, widgets } from "@/db/schema";
+import { categories, media, menuItems, menus, pages, postAuthors, postCategories, postTags, posts, tags, themeSettings, themes, users, widgets } from "@/db/schema";
 import { getSettings } from "@/lib/settings";
 import { postPath, type PermalinkStructure } from "@/lib/permalink";
 import type { PublicSite } from "@/lib/tenant";
@@ -122,9 +122,11 @@ export async function getPublishedPost(siteId: string, slug: string, opts: { inc
   const [img] = post.featuredImageId ? await db.select().from(media).where(eq(media.id, post.featuredImageId)) : [];
   const cats = await db.select({ id: categories.id, name: categories.name, slug: categories.slug, parentId: categories.parentId }).from(postCategories).innerJoin(categories, eq(categories.id, postCategories.categoryId)).where(eq(postCategories.postId, post.id));
   const tagRows = await db.select({ id: tags.id, name: tags.name, slug: tags.slug }).from(postTags).innerJoin(tags, eq(tags.id, postTags.tagId)).where(eq(postTags.postId, post.id));
+  const coAuthors = await db.select({ name: users.name, username: users.username }).from(postAuthors).innerJoin(users, eq(users.id, postAuthors.userId)).where(and(eq(postAuthors.postId, post.id), isNull(users.deletedAt))).orderBy(asc(postAuthors.position));
   return {
     post,
     author,
+    coAuthors,
     image: img ?? null,
     categories: cats,
     tags: tagRows,

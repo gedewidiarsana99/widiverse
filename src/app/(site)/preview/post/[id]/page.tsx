@@ -15,6 +15,6 @@ export default async function PreviewPost({ params }: { params: Promise<{ id: st
   if (!site || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const data = await getPublishedPost(ctx.site.id, "", { id, includeDrafts: true });
   if (!data) notFound();
-  if (data.post.authorId !== ctx.user.id && !ctx.can("posts.edit_any")) forbidden();
+  if (data.post.authorId !== ctx.user.id && !ctx.can("posts.edit_any") && !data.coAuthors.some((a) => a.username === ctx.user.username)) forbidden();
   return renderPost({ ...site, id: ctx.site.id }, data, { preview: true });
 }

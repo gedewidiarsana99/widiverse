@@ -17,12 +17,17 @@ import { autosavePostAction, restoreRevisionAction, savePostAction, trashPostsAc
 import { slugify, stripHtml, truncate } from "@/lib/utils";
 import { postPath, type PermalinkStructure } from "@/lib/permalink";
 import { adminUrl } from "@/lib/admin-path";
+import { EditorialNotes, type EditorialNote } from "./editorial-notes";
 
 type Props = {
   initial: PostInput & { status: string };
   featuredImage: ImageRef;
   categories: { id: string; name: string; depth: number }[];
   authors: { id: string; name: string }[];
+  reviewers: { id: string; name: string }[];
+  notes: EditorialNote[];
+  currentUserId: string;
+  canEditCoAuthors: boolean;
   revisions: { id: string; title: string; createdAt: Date; isAutosave: boolean; authorName: string | null }[];
   canPublish: boolean;
   canChangeAuthor: boolean;
@@ -48,6 +53,7 @@ export function PostEditor(props: Props) {
   const tags = useWatch({ control, name: "tags" }) ?? [];
   const slug = useWatch({ control, name: "slug" }) ?? "";
   const publishedAt = useWatch({ control, name: "publishedAt" });
+  const mainAuthorId = useWatch({ control, name: "authorId" });
 
   // auto slug from title for new posts
   useEffect(() => {
@@ -206,6 +212,41 @@ export function PostEditor(props: Props) {
             )}
             {postId && <Button type="button" variant="ghost" size="sm" className="w-full text-destructive" onClick={trash}><Trash2 /> Pindahkan ke sampah</Button>}
           </Panel>
+
+          <Panel title="Redaksi">
+            <Field label="Reviewer" hint="Editor yang diminta memeriksa artikel ini. Ia mendapat notifikasi.">
+              <Select {...register("assigneeId", { setValueAs: (v) => v || null })}>
+                <option value="">— Belum ditugaskan —</option>
+                {props.reviewers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </Select>
+            </Field>
+            {props.canEditCoAuthors && props.authors.length > 1 && (
+              <Controller
+                control={control}
+                name="coAuthorIds"
+                render={({ field }) => (
+                  <div>
+                    <p className="mb-1.5 text-sm font-medium">Penulis bersama</p>
+                    <div className="max-h-40 space-y-1.5 overflow-y-auto">
+                      {props.authors.filter((a) => a.id !== mainAuthorId).map((a) => (
+                        <label key={a.id} className="flex items-center gap-2 text-sm">
+                          <Checkbox checked={field.value?.includes(a.id) ?? false} onChange={(e) => field.onChange(e.target.checked ? [...(field.value ?? []), a.id] : (field.value ?? []).filter((x) => x !== a.id))} />
+                          {a.name}
+                        </label>
+                      ))}
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">Ikut bisa mengedit artikel dan namanya tampil di samping penulis.</p>
+                  </div>
+                )}
+              />
+            )}
+          </Panel>
+
+          {postId && (
+            <Panel title={`Catatan redaksi (${props.notes.length})`} defaultOpen={props.notes.length > 0}>
+              <EditorialNotes postId={postId} notes={props.notes} currentUserId={props.currentUserId} canDeleteAny={props.canChangeAuthor} />
+            </Panel>
+          )}
 
           <Panel title="Kategori">
             <Controller

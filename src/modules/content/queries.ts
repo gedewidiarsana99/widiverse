@@ -1,10 +1,16 @@
 /** Read-side queries for the admin. All scoped by site id. */
 import "server-only";
-import { and, asc, count, desc, eq, ilike, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, media, pages, postCategories, postRevisions, postTags, posts, tags, users, siteMembers, roles } from "@/db/schema";
+import { categories, media, pages, postAuthors, postCategories, postRevisions, postTags, posts, tags, users, siteMembers, roles } from "@/db/schema";
 
-export type PostListFilter = { siteId: string; status?: string; q?: string; categoryId?: string; authorId?: string; page?: number; perPage?: number };
+export type PostListFilter = {
+  siteId: string; status?: string; q?: string; categoryId?: string; authorId?: string; page?: number; perPage?: number;
+  /** Posts this user writes, co-writes or reviews. */
+  involving?: string;
+  /** Posts assigned to this reviewer. */
+  assignedTo?: string;
+};
 
 export async function listPostsAdmin(f: PostListFilter) {
   const perPage = f.perPage ?? 20;
@@ -14,6 +20,8 @@ export async function listPostsAdmin(f: PostListFilter) {
     f.status && f.status !== "all" ? eq(posts.status, f.status as "draft") : ne(posts.status, "trash"),
     f.q ? ilike(posts.title, `%${f.q}%`) : undefined,
     f.authorId ? eq(posts.authorId, f.authorId) : undefined,
+    f.involving ? or(eq(posts.authorId, f.involving), eq(posts.assigneeId, f.involving), inArray(posts.id, db.select({ id: postAuthors.postId }).from(postAuthors).where(eq(postAuthors.userId, f.involving)))) : undefined,
+    f.assignedTo ? eq(posts.assigneeId, f.assignedTo) : undefined,
     f.categoryId ? inArray(posts.id, db.select({ id: postCategories.postId }).from(postCategories).where(eq(postCategories.categoryId, f.categoryId))) : undefined,
   );
   const [rows, [{ total }]] = await Promise.all([

@@ -222,7 +222,16 @@ const theme: ThemeModule = {
               <h1 className="mt-3 font-[family-name:var(--heading-font)] text-3xl font-semibold leading-tight tracking-tight text-[var(--tk-head)] sm:text-[2.6rem]">{post.title}</h1>
               <div className="mt-5 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-[var(--tk-line)] pb-6 text-sm text-[var(--tk-mute)]">
                 {[
-                  post.author && <Link key="a" href={`/author/${post.author.username}`} className="font-semibold text-[var(--tk-head)] hover:text-[var(--tk-link)]">{post.author.name}</Link>,
+                  post.author && (
+                    <span key="a">
+                      {[post.author, ...(post.coAuthors ?? [])].map((a, i, all) => (
+                        <span key={a.username}>
+                          {i > 0 && (i === all.length - 1 ? " & " : ", ")}
+                          <Link href={`/author/${a.username}`} className="font-semibold text-[var(--tk-head)] hover:text-[var(--tk-link)]">{a.name}</Link>
+                        </span>
+                      ))}
+                    </span>
+                  ),
                   post.publishedAt && <time key="d" dateTime={new Date(post.publishedAt).toISOString()}>{longDate(post.publishedAt, site)}</time>,
                   <span key="r">{post.readingMinutes} menit baca</span>,
                 ]

@@ -256,11 +256,14 @@ export const posts = pgTable(
     isFeatured: boolean("is_featured").notNull().default(false),
     viewCount: integer("view_count").notNull().default(0),
     seo: jsonb("seo").$type<SeoMeta>().default({}).notNull(),
+    /** Editor asked to review this post (editorial workflow). */
+    assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
     ...timestamps,
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [
     uniqueIndex("posts_site_slug_uq").on(t.siteId, t.slug),
+    index("posts_assignee_idx").on(t.assigneeId),
     index("posts_site_status_pub_idx").on(t.siteId, t.status, t.publishedAt),
     index("posts_author_idx").on(t.authorId),
     index("posts_site_views_idx").on(t.siteId, t.viewCount),
@@ -291,6 +294,39 @@ export const pages = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [uniqueIndex("pages_site_slug_uq").on(t.siteId, t.slug), index("pages_site_status_idx").on(t.siteId, t.status)],
+);
+
+/** Co-authors of a post (besides posts.author_id); they may edit it and appear in the byline. */
+export const postAuthors = pgTable(
+  "post_authors",
+  {
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.userId] }), index("post_authors_user_idx").on(t.userId)],
+);
+
+/** Internal editorial notes on a post (never shown publicly). */
+export const postNotes = pgTable(
+  "post_notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("post_notes_post_idx").on(t.postId, t.createdAt)],
 );
 
 export const postRevisions = pgTable(

@@ -8,8 +8,9 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { notify } from "@/modules/notifications/service";
+import { isCoAuthor, listReviewers, siteMemberIds } from "./editorial";
 import { db } from "@/db";
-import { postCategories, postRevisions, postTags, posts, tags, categories } from "@/db/schema";
+import { postAuthors, postCategories, postRevisions, postTags, posts, tags, categories } from "@/db/schema";
 import { assertPermission, PermissionError, type AdminContext } from "@/lib/rbac";
 import { logActivity } from "@/lib/activity";
 import { sanitizeContent } from "@/lib/sanitize";
@@ -26,7 +27,8 @@ function fail(e: unknown): ActionResult<never> {
 async function loadOwned(ctx: AdminContext, id: string, mode: "edit" | "delete") {
   const [post] = await db.select().from(posts).where(and(eq(posts.id, id), eq(posts.siteId, ctx.site.id))).limit(1);
   if (!post) throw new PermissionError("Artikel tidak ditemukan.");
-  const own = post.authorId === ctx.user.id;
+  // Co-authors may edit (not delete) the post.
+  const own = post.authorId === ctx.user.id || (mode === "edit" && (await isCoAuthor(post.id, ctx.user.id)));
   const ok = mode === "edit" ? ctx.can("posts.edit_any") || (own && ctx.can("posts.edit_own")) : ctx.can("posts.delete_any") || (own && ctx.can("posts.delete_own"));
   if (!ok) throw new PermissionError("Anda tidak boleh mengubah artikel ini.");
   // Contributors cannot edit once published.
@@ -66,6 +68,14 @@ export async function savePostAction(input: PostInput): Promise<ActionResult<{ i
     let authorId = existing?.authorId ?? ctx.user.id;
     if (v.authorId && v.authorId !== authorId && ctx.can("posts.edit_any")) authorId = v.authorId;
 
+    // Editorial workflow: reviewer (must be able to publish) and co-authors.
+    let assigneeId = existing?.assigneeId ?? null;
+    if (v.assigneeId !== undefined && v.assigneeId !== assigneeId) {
+      assigneeId = v.assigneeId && (await listReviewers(ctx.site.id)).some((u) => u.id === v.assigneeId) ? v.assigneeId : null;
+    }
+    const mayEditCoAuthors = !existing || existing.authorId === ctx.user.id || ctx.can("posts.edit_any");
+    const coAuthorIds = v.coAuthorIds && mayEditCoAuthors ? (await siteMemberIds(ctx.site.id, [...new Set(v.coAuthorIds)])).filter((id) => id !== authorId) : null;
+
     // Only keep categories that belong to this site.
     const catIds = v.categoryIds.length
       ? (await db.select({ id: categories.id }).from(categories).where(and(eq(categories.siteId, ctx.site.id), inArray(categories.id, v.categoryIds)))).map((c) => c.id)
@@ -82,6 +92,7 @@ export async function savePostAction(input: PostInput): Promise<ActionResult<{ i
       allowComments: v.allowComments,
       isFeatured: v.isFeatured,
       authorId,
+      assigneeId,
       seo: v.seo,
     };
 
@@ -96,6 +107,11 @@ export async function savePostAction(input: PostInput): Promise<ActionResult<{ i
       }
       await tx.delete(postCategories).where(eq(postCategories.postId, postId));
       if (catIds.length) await tx.insert(postCategories).values(catIds.map((categoryId) => ({ postId, categoryId })));
+
+      if (coAuthorIds) {
+        await tx.delete(postAuthors).where(eq(postAuthors.postId, postId));
+        if (coAuthorIds.length) await tx.insert(postAuthors).values(coAuthorIds.map((userId, position) => ({ postId, userId, position })));
+      }
 
       await tx.delete(postTags).where(eq(postTags.postId, postId));
       const tagNames = [...new Set(v.tags.map((t) => t.trim()).filter(Boolean))];
@@ -124,8 +140,13 @@ export async function savePostAction(input: PostInput): Promise<ActionResult<{ i
     });
     // Review workflow notifications.
     const siteId = ctx.site.id;
+    const reviewer = assigneeId;
+    const assigned = !!reviewer && reviewer !== existing?.assigneeId && reviewer !== ctx.user.id;
+    if (assigned) {
+      after(() => notify({ siteId, to: { userIds: [reviewer] }, category: "reviews", type: "post.assigned", title: `Anda diminta mereview “${v.title}”`, body: `Ditugaskan oleh ${ctx.user.name}.`, url: `/admin/posts/${id}` }));
+    }
     if (status === "pending" && existing?.status !== "pending") {
-      after(() => notify({ siteId, to: { permission: "posts.publish" }, exclude: [ctx.user.id], category: "reviews", type: "post.review_requested", title: `Artikel menunggu review: “${v.title}”`, body: `${ctx.user.name} mengirim artikel untuk direview.`, url: `/admin/posts/${id}` }));
+      if (!assigned) after(() => notify({ siteId, to: reviewer ? { userIds: [reviewer] } : { permission: "posts.publish" }, exclude: [ctx.user.id], category: "reviews", type: "post.review_requested", title: `Artikel menunggu review: “${v.title}”`, body: `${ctx.user.name} mengirim artikel untuk direview.`, url: `/admin/posts/${id}` }));
     } else if (existing?.status === "pending" && (status === "published" || status === "scheduled") && authorId !== ctx.user.id) {
       after(() => notify({ siteId, to: { userIds: [authorId] }, category: "reviews", type: "post.approved", title: status === "published" ? `Artikel Anda diterbitkan: “${v.title}”` : `Artikel Anda dijadwalkan: “${v.title}”`, body: `Disetujui oleh ${ctx.user.name}.`, url: `/admin/posts/${id}` }));
     }
