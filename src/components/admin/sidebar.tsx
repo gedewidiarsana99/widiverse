@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
-  BarChart3, DatabaseBackup, FileText, Globe, History, Image, Inbox, Layers, LayoutDashboard, LayoutGrid, Menu, MessageSquare, Palette, Puzzle, Search, Settings, Shapes,
+  BarChart3, Blocks, DatabaseBackup, FileText, Globe, History, Image, Inbox, Layers, LayoutDashboard, LayoutGrid, Menu, MessageSquare, Palette, Puzzle, Search, Settings, Shapes,
   SlidersHorizontal, StickyNote, Users, Webhook, X, ExternalLink, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -11,7 +11,7 @@ import type { NavGroup } from "./nav-config";
 import { adminUrl } from "@/lib/admin-path";
 
 const ICONS: Record<string, LucideIcon> = {
-  BarChart3, DatabaseBackup, FileText, Globe, History, Image, Inbox, Layers, LayoutDashboard, LayoutGrid, Menu, MessageSquare, Palette, Puzzle, Search, Settings, Shapes, SlidersHorizontal, StickyNote, Users, Webhook,
+  BarChart3, Blocks, DatabaseBackup, FileText, Globe, History, Image, Inbox, Layers, LayoutDashboard, LayoutGrid, Menu, MessageSquare, Palette, Puzzle, Search, Settings, Shapes, SlidersHorizontal, StickyNote, Users, Webhook,
 };
 
 export function AdminSidebar({ nav, siteName, pendingComments, newMessages = 0 }: { nav: NavGroup[]; siteName: string; pendingComments: number; newMessages?: number }) {

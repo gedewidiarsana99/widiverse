@@ -174,14 +174,14 @@ export async function deleteMenuAction(menuId: string): Promise<ActionResult> {
 
 /* ---------------- Widgets ---------------- */
 
-const WIDGET_TYPES = ["search", "recent_posts", "popular_posts", "categories", "tags", "social", "html"] as const;
+const WIDGET_TYPES = ["search", "recent_posts", "popular_posts", "categories", "tags", "social", "html", "block"] as const;
 
 const widgetSchema = z.object({
   id: z.string().max(60),
   type: z.enum(WIDGET_TYPES),
   title: z.string().max(100).default(""),
   isActive: z.boolean().default(true),
-  settings: z.object({ count: z.coerce.number().int().min(1).max(20).optional(), html: z.string().max(20000).optional() }).default({}),
+  settings: z.object({ count: z.coerce.number().int().min(1).max(20).optional(), html: z.string().max(20000).optional(), blockId: z.uuid().optional() }).default({}),
 });
 
 /** Saves all widgets of an area in their drag-and-drop order. */

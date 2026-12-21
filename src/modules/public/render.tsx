@@ -11,6 +11,7 @@ import { getSettings } from "@/lib/settings";
 import { readingTime } from "@/lib/utils";
 import { injectContentAds } from "@/lib/ads";
 import { applyContentPlugins } from "@/lib/plugins";
+import { expandBlocks } from "@/modules/blocks/service";
 import { AdsenseScript } from "@/components/site/ad-slot";
 import { fieldsHtml, listPublishedEntries, type getPublishedEntry } from "@/modules/entries/queries";
 
@@ -28,7 +29,8 @@ export async function renderPost(site: PublicSite, d: PostData, opts: { preview?
   const base = ctx.baseUrl.replace(/\/$/, "");
   const cat = d.categories[0];
   const breadcrumbs = [{ label: "Beranda", href: "/" }, ...(cat ? [{ label: cat.name, href: `/category/${cat.slug}` }] : []), { label: d.post.title }];
-  const linked = settings.seo.autoInternalLinks ? await addInternalLinks(site.id, d.post.id, d.post.content) : d.post.content;
+  const withBlocks = await expandBlocks(site.id, d.post.content);
+  const linked = settings.seo.autoInternalLinks ? await addInternalLinks(site.id, d.post.id, withBlocks) : withBlocks;
   const linkedHtml = applyContentPlugins(linked, settings.plugins, { kind: "post", url: base + d.url, title: d.post.title, siteUrl: base, themeHasToc: ctx.codeTheme === "tekno" });
   // No ads in previews or on entries the author opted out (sensitive topics).
   const ads = !opts.preview && !d.post.seo.noAds ? ctx.ads : null;
@@ -88,7 +90,7 @@ export async function renderPage(site: PublicSite, d: PageData, opts: { preview?
   const breadcrumbs = [{ label: "Beranda", href: "/" }, ...(d.parent ? [{ label: d.parent.title, href: `/${d.parent.slug}` }] : []), { label: d.page.title }];
   const ads = !opts.preview && !d.page.seo.noAds && ctx.ads?.showOnPages ? ctx.ads : null;
   const { plugins } = await getSettings(site.id);
-  const html = applyContentPlugins(d.page.content, plugins, { kind: "page", url: `${base}/${d.page.slug}`, title: d.page.title, siteUrl: base, themeHasToc: ctx.codeTheme === "tekno" });
+  const html = applyContentPlugins(await expandBlocks(site.id, d.page.content), plugins, { kind: "page", url: `${base}/${d.page.slug}`, title: d.page.title, siteUrl: base, themeHasToc: ctx.codeTheme === "tekno" });
   const contentHtml = ads ? injectContentAds(html, ads) : html;
   return (
     <>
@@ -114,7 +116,7 @@ export async function renderEntry(site: PublicSite, d: EntryData, opts: { previe
   const base = ctx.baseUrl.replace(/\/$/, "");
   const breadcrumbs = [{ label: "Beranda", href: "/" }, d.type.hasArchive ? { label: d.type.name, href: `/${d.type.key}` } : { label: d.type.name }, { label: d.entry.title }];
   const { plugins } = await getSettings(site.id);
-  const contentHtml = fieldsHtml(d.type.fields, d.entry.fields) + applyContentPlugins(d.entry.content, plugins, { kind: "entry", url: base + d.url, title: d.entry.title, siteUrl: base });
+  const contentHtml = fieldsHtml(d.type.fields, d.entry.fields) + applyContentPlugins(await expandBlocks(site.id, d.entry.content), plugins, { kind: "entry", url: base + d.url, title: d.entry.title, siteUrl: base });
   const schema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",

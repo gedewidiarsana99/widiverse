@@ -639,6 +639,22 @@ export const trafficDaily = pgTable(
   (t) => [primaryKey({ columns: [t.siteId, t.day, t.dimension, t.value] })],
 );
 
+/** Reusable content blocks, inserted with [blok:key] or placed as a widget. */
+export const reusableBlocks = pgTable(
+  "reusable_blocks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    key: text("key").notNull(),
+    content: text("content").notNull().default(""),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("reusable_blocks_site_key_uq").on(t.siteId, t.key)],
+);
+
 /* Public API keys and outgoing webhooks. */
 
 export const apiKeys = pgTable(

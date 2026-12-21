@@ -9,7 +9,7 @@ import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import {
   Bold, Code, Code2, Columns3, FileCode2, Heading, ImagePlus, Italic, Link2, List, ListOrdered, Minus, Quote, Redo2,
   Rows3, Strikethrough, Table as TableIcon, Trash2, Underline as UnderlineIcon, Undo2, Video as Youtube, FileDown, Captions, Unlink,
-  MessageSquareWarning,
+  MessageSquareWarning, Blocks,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -18,6 +18,7 @@ import { Input, Textarea, Field } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { MediaPicker, type PickedMedia } from "@/components/admin/media-picker";
 import { CALLOUT_LABELS, CALLOUT_TYPES, editorExtensions } from "./extensions";
+import { listBlocksAction } from "@/modules/blocks/actions";
 
 type Props = { value: string; onChange: (html: string) => void; placeholder?: string };
 
@@ -43,7 +44,7 @@ const Sep = () => <span className="mx-1 h-5 w-px bg-border" />;
 export function RichTextEditor({ value, onChange, placeholder }: Props) {
   const [sourceMode, setSourceMode] = useState(false);
   const [source, setSource] = useState(value);
-  const [dialog, setDialog] = useState<null | "link" | "youtube" | "markdown" | "caption" | "imageUrl">(null);
+  const [dialog, setDialog] = useState<null | "link" | "youtube" | "markdown" | "caption" | "imageUrl" | "block">(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [, force] = useState(0);
 
@@ -144,6 +145,7 @@ export function RichTextEditor({ value, onChange, placeholder }: Props) {
             <ToolButton title="Keterangan gambar (caption)" onClick={() => setDialog("caption")}><Captions /></ToolButton>
           ) : null}
           <ToolButton title="Embed YouTube" onClick={() => setDialog("youtube")}><Youtube /></ToolButton>
+          <ToolButton title="Sisipkan blok" onClick={() => setDialog("block")}><Blocks /></ToolButton>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" title="Tabel" className={cn("flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted", editor.isActive("table") && "bg-muted text-foreground")}><TableIcon className="size-4" /></button>
@@ -192,7 +194,7 @@ export function RichTextEditor({ value, onChange, placeholder }: Props) {
 }
 
 function EditorDialogs({ editor, dialog, close }: { editor: Editor; dialog: string | null; close: () => void }) {
-  const titles: Record<string, string> = { link: "Sisipkan tautan", youtube: "Embed video YouTube", imageUrl: "Gambar dari URL", caption: "Keterangan gambar", markdown: "Impor Markdown" };
+  const titles: Record<string, string> = { link: "Sisipkan tautan", youtube: "Embed video YouTube", imageUrl: "Gambar dari URL", caption: "Keterangan gambar", markdown: "Impor Markdown", block: "Sisipkan blok" };
   const initial = dialog === "link" ? (editor.getAttributes("link").href ?? "") : dialog === "caption" ? (editor.getAttributes("figure").caption ?? "") : "";
   return (
     <Dialog open={!!dialog} onOpenChange={(o) => !o && close()}>
@@ -205,10 +207,34 @@ function EditorDialogs({ editor, dialog, close }: { editor: Editor; dialog: stri
   );
 }
 
+function BlockPicker({ editor, close }: { editor: Editor; close: () => void }) {
+  const [blocks, setBlocks] = useState<{ name: string; key: string }[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    listBlocksAction().then((r) => (r.ok ? setBlocks(r.data ?? []) : setError(r.error)));
+  }, []);
+  if (error) return <p className="text-sm text-destructive">{error}</p>;
+  if (!blocks) return <p className="text-sm text-muted-foreground">Memuat…</p>;
+  if (!blocks.length) return <p className="text-sm text-muted-foreground">Belum ada blok. Buat dulu di menu Konten → Blok.</p>;
+  return (
+    <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border">
+      {blocks.map((b) => (
+        <li key={b.key}>
+          <button type="button" className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => { editor.chain().focus().insertContent(`<p>[blok:${b.key}]</p>`).run(); close(); }}>
+            <span className="font-medium">{b.name}</span>
+            <code className="text-xs text-muted-foreground">[blok:{b.key}]</code>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function DialogForm({ editor, dialog, initial, close }: { editor: Editor; dialog: string; initial: string; close: () => void }) {
   const [text, setText] = useState(initial);
   const [newTab, setNewTab] = useState(false);
 
+  if (dialog === "block") return <BlockPicker editor={editor} close={close} />;
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const v = text.trim();

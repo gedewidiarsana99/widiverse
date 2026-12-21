@@ -20,6 +20,7 @@ import { getSettings } from "@/lib/settings";
 import { rateLimit } from "@/lib/rate-limit";
 import { getPublishedPost, listPublishedPosts } from "@/modules/public/queries";
 import { entryIsLive, getPublishedEntry } from "@/modules/entries/queries";
+import { expandBlocks } from "@/modules/blocks/service";
 
 type Json = Record<string, unknown> | unknown[];
 
@@ -80,7 +81,10 @@ async function handle(req: Request, path: string[], site: PublicSite) {
         id: p.id, title: p.title, slug: p.slug, url: abs(p.url), excerpt: p.excerpt, publishedAt: p.publishedAt, readingMinutes: p.readingMinutes,
         author: p.author, categories: p.categories, featuredImage: p.featuredImage ? { ...p.featuredImage, url: abs(p.featuredImage.url) } : null,
       };
-      if (withContent) item.contentHtml = (await getPublishedPost(site.id, p.slug))?.post.content ?? null;
+      if (withContent) {
+        const full = await getPublishedPost(site.id, p.slug);
+        item.contentHtml = full ? await expandBlocks(site.id, full.post.content) : null;
+      }
       return item;
     }));
     return { data, total: list.total, page: list.page, totalPages: list.totalPages };
@@ -90,7 +94,7 @@ async function handle(req: Request, path: string[], site: PublicSite) {
     const r = await getPublishedPost(site.id, a);
     if (!r) return null;
     return {
-      id: r.post.id, title: r.post.title, slug: r.post.slug, url: abs(r.url), excerpt: r.post.excerpt, contentHtml: r.post.content,
+      id: r.post.id, title: r.post.title, slug: r.post.slug, url: abs(r.url), excerpt: r.post.excerpt, contentHtml: await expandBlocks(site.id, r.post.content),
       publishedAt: r.post.publishedAt, updatedAt: r.post.updatedAt,
       author: r.author ? { name: r.author.name, username: r.author.username, bio: r.author.bio, avatarUrl: abs(r.author.avatarUrl) } : null,
       coAuthors: r.coAuthors, categories: r.categories.map(({ name, slug }) => ({ name, slug })), tags: r.tags.map(({ name, slug }) => ({ name, slug })),
@@ -110,7 +114,7 @@ async function handle(req: Request, path: string[], site: PublicSite) {
     const [p] = await db.select({ page: pages, imgUrl: media.url, imgAlt: media.alt }).from(pages).leftJoin(media, eq(media.id, pages.featuredImageId)).where(and(live, eq(pages.slug, a)));
     if (!p) return null;
     return {
-      id: p.page.id, title: p.page.title, slug: p.page.slug, url: `${base}/${p.page.slug}`, template: p.page.template, contentHtml: p.page.content,
+      id: p.page.id, title: p.page.title, slug: p.page.slug, url: `${base}/${p.page.slug}`, template: p.page.template, contentHtml: await expandBlocks(site.id, p.page.content),
       publishedAt: p.page.publishedAt, updatedAt: p.page.updatedAt, featuredImage: p.imgUrl ? { url: abs(p.imgUrl), alt: p.imgAlt } : null,
       seo: { title: p.page.seo.title || null, description: p.page.seo.description || null },
     };
@@ -151,7 +155,7 @@ async function handle(req: Request, path: string[], site: PublicSite) {
       return { data: rows.map((r) => shape(r.e, r.url ? { url: r.url, alt: r.alt } : null, q.get("include") === "content")), total, page, totalPages: Math.max(1, Math.ceil(total / perPage)) };
     }
     const r = await getPublishedEntry(site.id, a, b);
-    return r ? shape(r.entry, r.image, true) : null;
+    return r ? shape({ ...r.entry, content: await expandBlocks(site.id, r.entry.content) }, r.image, true) : null;
   }
   return undefined;
 }

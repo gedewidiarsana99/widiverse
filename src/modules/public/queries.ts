@@ -15,6 +15,7 @@ import type { PublicSite } from "@/lib/tenant";
 import { getAdminContext } from "@/lib/rbac";
 import { themeConfigSchema, type CategoryInfo, type SiteDirectory, type MenuLink, type PostCardData, type SiteContext, type ThemeConfig, type WidgetData } from "@/themes/types";
 import { THEME_MANIFESTS } from "@/themes/manifests";
+import { getBlockHtml } from "@/modules/blocks/service";
 
 export const THEME_PREVIEW_COOKIE = "cms_theme_preview";
 
@@ -285,6 +286,12 @@ async function resolveWidgets(siteId: string, area: string, social: { network: s
       case "html":
         out.push({ id: w.id, type: "html", title: w.title, html: String((w.settings as { html?: string }).html ?? "") });
         break;
+      case "block": {
+        const id = String((w.settings as { blockId?: string }).blockId ?? "");
+        const html = /^[0-9a-f-]{36}$/i.test(id) ? await getBlockHtml(siteId, id) : null;
+        if (html) out.push({ id: w.id, type: "html", title: w.title, html });
+        break;
+      }
     }
   }
   return out;
