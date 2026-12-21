@@ -157,6 +157,12 @@ export async function savePostAction(input: PostInput): Promise<ActionResult<{ i
     if (status === "published") {
       const event = existing?.status === "published" ? "post.updated" : "post.published";
       after(() => dispatchWebhook(siteId, event, { id, title: v.title, slug, status, publishedAt: publishedAt?.toISOString() ?? null }));
+      if (existing?.status !== "published") {
+        after(async () => {
+          const { announcePost } = await import("@/modules/newsletter/service");
+          await announcePost(siteId, id);
+        });
+      }
     }
     revalidatePublic();
     revalidatePath("/admin/posts");

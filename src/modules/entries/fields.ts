@@ -20,7 +20,7 @@ export const FIELD_TYPES: { value: ContentFieldDef["type"]; label: string }[] = 
 /** First URL segments the CMS already uses; a type key may not take them. */
 export const RESERVED_KEYS = new Set([
   "blog", "category", "tag", "author", "archive", "search", "preview", "login", "admin", "api", "uploads", "feed", "feed.xml", "sitemap.xml", "robots.txt",
-  "ads.txt", "_next", "static", "public", "page", "wp-admin", "wp-login.php",
+  "ads.txt", "_next", "static", "public", "page", "wp-admin", "wp-login.php", "newsletter",
 ]);
 
 const key = z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9-]{0,39}$/, "Gunakan huruf kecil, angka, dan tanda hubung; diawali huruf");

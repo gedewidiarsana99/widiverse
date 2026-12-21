@@ -13,6 +13,8 @@ import { injectContentAds } from "@/lib/ads";
 import { applyContentPlugins } from "@/lib/plugins";
 import { expandBlocks } from "@/modules/blocks/service";
 import { switcherHtml } from "@/modules/content/translations";
+import { NewsletterForm } from "@/components/site/newsletter-form";
+import { issueFormToken } from "@/lib/antispam";
 import { AdsenseScript } from "@/components/site/ad-slot";
 import { fieldsHtml, listPublishedEntries, type getPublishedEntry } from "@/modules/entries/queries";
 
@@ -77,7 +79,14 @@ export async function renderPost(site: PublicSite, d: PostData, opts: { preview?
         related,
         adjacent,
         breadcrumbs,
-        comments: opts.preview ? null : <Comments siteId={site.id} postId={d.post.id} allow={d.post.allowComments} publishedAt={d.post.publishedAt} />,
+        comments: opts.preview ? null : (
+          <>
+            {settings.newsletter.enabled && settings.newsletter.formAfterPost && (
+              <div className="my-10"><NewsletterForm title={settings.newsletter.formTitle} text={settings.newsletter.formText} token={issueFormToken("newsletter")} /></div>
+            )}
+            <Comments siteId={site.id} postId={d.post.id} allow={d.post.allowComments} publishedAt={d.post.publishedAt} />
+          </>
+        ),
       })}
       {!opts.preview && <ViewTracker postId={d.post.id} />}
     </div>

@@ -9,7 +9,7 @@ import "server-only";
 import nodemailer, { type Transporter } from "nodemailer";
 import { getSettings } from "@/lib/settings";
 
-export type MailInput = { to: string; subject: string; text: string; html: string; replyTo?: string };
+export type MailInput = { to: string; subject: string; text: string; html: string; replyTo?: string; headers?: Record<string, string> };
 export type MailResult = { ok: true; logged?: boolean } | { ok: false; error: string };
 
 type Smtp = { host: string; port: number; secure: boolean; user: string; password: string; fromEmail: string; fromName: string };
@@ -56,7 +56,7 @@ export async function sendMail(siteId: string, mail: MailInput): Promise<MailRes
   }
   if (!t.from) return { ok: false, error: "Email pengirim belum diisi di Pengaturan → SMTP." };
   try {
-    await t.transport.sendMail({ from: t.from, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html, replyTo: mail.replyTo });
+    await t.transport.sendMail({ from: t.from, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html, replyTo: mail.replyTo, headers: mail.headers });
     return { ok: true };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

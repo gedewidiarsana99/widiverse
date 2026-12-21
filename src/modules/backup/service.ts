@@ -25,7 +25,7 @@ import type { PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/db";
 import {
-  categories, comments, contentTypes, entries, media, reusableBlocks, mediaFolders, menuItems, menus, pages, postAuthors, postCategories, postRevisions, posts, postTags, redirects, roles,
+  categories, comments, contentTypes, entries, media, reusableBlocks, subscribers, mediaFolders, menuItems, menus, pages, postAuthors, postCategories, postRevisions, posts, postTags, redirects, roles,
   siteMembers, sites, siteSettings, siteStatsDaily, tags, themes, themeSettings, users, widgets,
 } from "@/db/schema";
 import { storage, storageKeyFromUrl, storageUrlPrefixes } from "@/lib/storage";
@@ -37,7 +37,7 @@ const MAX_UNZIPPED_BYTES = 2 * 1024 ** 3;
 const MAX_ENTRIES = 100_000;
 
 const TABLES = {
-  mediaFolders, media, categories, tags, posts, pages, postRevisions, postCategories, postTags, postAuthors, comments, contentTypes, entries, reusableBlocks,
+  mediaFolders, media, categories, tags, posts, pages, postRevisions, postCategories, postTags, postAuthors, comments, contentTypes, entries, reusableBlocks, subscribers,
   menus, menuItems, widgets, themeSettings, siteSettings, redirects, siteStatsDaily,
 } as const;
 type TableName = keyof typeof TABLES;
@@ -66,8 +66,8 @@ async function collect(siteId: string): Promise<BackupData> {
   const [site] = await db.select().from(sites).where(eq(sites.id, siteId));
   if (!site) throw new BackupError("Situs tidak ditemukan.");
   const by = <T extends PgTable & { siteId: unknown }>(t: T) => db.select().from(t as PgTable).where(eq((t as unknown as { siteId: typeof posts.siteId }).siteId, siteId)) as Promise<Row[]>;
-  const [blockRows, typeRows, entryRows, folderRows, mediaRows, cats, tagRows, postRows, pageRows, revs, comms, menuRows, widgetRows, themeRows, settingRows, redirectRows, stats] = await Promise.all([
-    by(reusableBlocks), by(contentTypes), by(entries), by(mediaFolders), by(media), by(categories), by(tags), by(posts), by(pages), by(postRevisions), by(comments), by(menus), by(widgets), by(themeSettings), by(siteSettings), by(redirects), by(siteStatsDaily),
+  const [subRows, blockRows, typeRows, entryRows, folderRows, mediaRows, cats, tagRows, postRows, pageRows, revs, comms, menuRows, widgetRows, themeRows, settingRows, redirectRows, stats] = await Promise.all([
+    by(subscribers), by(reusableBlocks), by(contentTypes), by(entries), by(mediaFolders), by(media), by(categories), by(tags), by(posts), by(pages), by(postRevisions), by(comments), by(menus), by(widgets), by(themeSettings), by(siteSettings), by(redirects), by(siteStatsDaily),
   ]);
   const [pc, pt, items, pa] = await Promise.all([
     db.select({ postId: postCategories.postId, categoryId: postCategories.categoryId }).from(postCategories).innerJoin(posts, eq(posts.id, postCategories.postId)).where(eq(posts.siteId, siteId)),
@@ -99,7 +99,7 @@ async function collect(siteId: string): Promise<BackupData> {
   return {
     site: { name: site.name, description: site.description, themeKey: site.themeKey },
     authors: authorRows.map((u) => ({ ...u, roleKey: roleOf.get(u.id) ?? null })),
-    reusableBlocks: blockRows, contentTypes: typeRows, entries: entryRows, mediaFolders: folderRows, media: mediaRows, categories: cats, tags: tagRows, posts: postRows, pages: pageRows, postRevisions: revs,
+    subscribers: subRows, reusableBlocks: blockRows, contentTypes: typeRows, entries: entryRows, mediaFolders: folderRows, media: mediaRows, categories: cats, tags: tagRows, posts: postRows, pages: pageRows, postRevisions: revs,
     postCategories: pc, postTags: pt, postAuthors: pa, comments: comms, menus: menuRows, menuItems: items, widgets: widgetRows,
     themeSettings: themeRows, siteSettings: settingRows, redirects: redirectRows, siteStatsDaily: stats,
   };
@@ -199,7 +199,7 @@ const dataSchema = z.object({
   ...Object.fromEntries(Object.keys(TABLES).map((k) => [k, rows])),
 }).loose();
 
-const DATE_FIELDS = new Set(["createdAt", "updatedAt", "publishedAt", "deletedAt"]);
+const DATE_FIELDS = new Set(["createdAt", "updatedAt", "publishedAt", "deletedAt", "confirmedAt", "unsubscribedAt"]);
 const MIME: Record<string, string> = { webp: "image/webp", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", avif: "image/avif", svg: "image/svg+xml", pdf: "application/pdf", mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg", ogg: "audio/ogg", zip: "application/zip", txt: "text/plain", csv: "text/csv" };
 
 export type RestoreReport = { counts: Record<string, number>; files: number; createdUsers: string[]; safetyBackup: string | null; warnings: string[] };
@@ -304,7 +304,7 @@ export async function restoreBackup(ctx: Ctx, bytes: Uint8Array, opts: { safetyB
 
   // 4. New IDs for every row that has one.
   const idMap = new Map<string, string>();
-  for (const t of ["reusableBlocks", "contentTypes", "entries", "mediaFolders", "media", "categories", "tags", "posts", "pages", "postRevisions", "comments", "menus", "menuItems", "widgets", "redirects"] as const)
+  for (const t of ["subscribers", "reusableBlocks", "contentTypes", "entries", "mediaFolders", "media", "categories", "tags", "posts", "pages", "postRevisions", "comments", "menus", "menuItems", "widgets", "redirects"] as const)
     for (const r of data[t]) if (typeof r.id === "string") idMap.set(r.id, randomUUID());
   const ref = (id: unknown) => (typeof id === "string" ? idMap.get(id) ?? null : null);
 
@@ -341,6 +341,7 @@ export async function restoreBackup(ctx: Ctx, bytes: Uint8Array, opts: { safetyB
       return clean(widgets, r, { id: ref(r.id), siteId, ...(st.blockId ? { settings: { ...st, blockId: ref(st.blockId) ?? undefined } } : {}) });
     }),
     reusableBlocks: data.reusableBlocks.map((r) => clean(reusableBlocks, r, { id: ref(r.id), siteId })),
+    subscribers: data.subscribers.map((r) => clean(subscribers, r, { id: ref(r.id), siteId })),
     themeSettings: data.themeSettings.map((r) => clean(themeSettings, r, { siteId, updatedAt: new Date() })),
     siteSettings: data.siteSettings.map((r) => clean(siteSettings, r, { siteId, updatedAt: new Date() })),
     redirects: data.redirects.map((r) => clean(redirects, r, { id: ref(r.id), siteId })),
@@ -377,9 +378,10 @@ export async function restoreBackup(ctx: Ctx, bytes: Uint8Array, opts: { safetyB
     await tx.delete(siteStatsDaily).where(eq(siteStatsDaily.siteId, siteId));
     await tx.delete(contentTypes).where(eq(contentTypes.siteId, siteId)); // cascades entries
     await tx.delete(reusableBlocks).where(eq(reusableBlocks.siteId, siteId));
+    await tx.delete(subscribers).where(eq(subscribers.siteId, siteId)); // cascades campaign deliveries
     await tx.delete(media).where(eq(media.siteId, siteId));
     await tx.delete(mediaFolders).where(eq(mediaFolders.siteId, siteId));
-    const order: TableName[] = ["mediaFolders", "media", "categories", "tags", "posts", "pages", "postRevisions", "postCategories", "postTags", "postAuthors", "comments", "menus", "menuItems", "widgets", "themeSettings", "siteSettings", "redirects", "siteStatsDaily", "contentTypes", "entries", "reusableBlocks"];
+    const order: TableName[] = ["mediaFolders", "media", "categories", "tags", "posts", "pages", "postRevisions", "postCategories", "postTags", "postAuthors", "comments", "menus", "menuItems", "widgets", "themeSettings", "siteSettings", "redirects", "siteStatsDaily", "contentTypes", "entries", "reusableBlocks", "subscribers"];
     for (const t of order) {
       const list = mapped[t] ?? [];
       for (let i = 0; i < list.length; i += 200) await tx.insert(TABLES[t]).values(list.slice(i, i + 200) as never);

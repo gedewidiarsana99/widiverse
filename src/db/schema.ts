@@ -662,6 +662,69 @@ export const reusableBlocks = pgTable(
   (t) => [uniqueIndex("reusable_blocks_site_key_uq").on(t.siteId, t.key)],
 );
 
+/* Newsletter: subscribers (double opt-in), campaigns and their deliveries. */
+
+export const subscribers = pgTable(
+  "subscribers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    /** pending (waiting for confirmation) | active | unsubscribed */
+    status: text("status").notNull().default("pending"),
+    /** Secret used in the confirm and unsubscribe links. */
+    token: text("token").notNull(),
+    ip: text("ip"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    unsubscribedAt: timestamp("unsubscribed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("subscribers_site_email_uq").on(t.siteId, t.email), uniqueIndex("subscribers_site_token_uq").on(t.siteId, t.token), index("subscribers_site_status_idx").on(t.siteId, t.status)],
+);
+
+export const newsletterCampaigns = pgTable(
+  "newsletter_campaigns",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    subject: text("subject").notNull(),
+    content: text("content").notNull().default(""),
+    /** Set when the campaign announces a post (sent once per post). */
+    postId: uuid("post_id").references(() => posts.id, { onDelete: "set null" }),
+    /** draft | sending | sent */
+    status: text("status").notNull().default("draft"),
+    total: integer("total").notNull().default(0),
+    sent: integer("sent").notNull().default(0),
+    failed: integer("failed").notNull().default(0),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("newsletter_campaigns_site_idx").on(t.siteId, t.createdAt), index("newsletter_campaigns_post_idx").on(t.postId)],
+);
+
+export const newsletterDeliveries = pgTable(
+  "newsletter_deliveries",
+  {
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => newsletterCampaigns.id, { onDelete: "cascade" }),
+    subscriberId: uuid("subscriber_id")
+      .notNull()
+      .references(() => subscribers.id, { onDelete: "cascade" }),
+    /** pending | sent | failed */
+    status: text("status").notNull().default("pending"),
+    error: text("error"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.campaignId, t.subscriberId] }), index("newsletter_deliveries_pending_idx").on(t.campaignId, t.status)],
+);
+
 /* Public API keys and outgoing webhooks. */
 
 export const apiKeys = pgTable(

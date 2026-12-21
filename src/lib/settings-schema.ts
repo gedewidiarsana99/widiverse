@@ -131,6 +131,18 @@ export const settingsSchemas = {
     testMode: z.coerce.boolean().default(false),
     adsTxtExtra: z.string().max(5000).default(""),
   }),
+  newsletter: z.object({
+    enabled: z.coerce.boolean().default(false),
+    /** Email subscribers when a post is published for the first time. */
+    sendOnPublish: z.coerce.boolean().default(true),
+    /** Show the subscribe form under every article. */
+    formAfterPost: z.coerce.boolean().default(true),
+    formTitle: z.string().trim().max(100).default("Berlangganan newsletter"),
+    formText: z.string().trim().max(300).default("Dapatkan artikel terbaru langsung di email Anda. Gratis, bisa berhenti kapan saja."),
+    /** Emails per batch and the pause between batches (keeps within hosting SMTP limits). */
+    batchSize: z.coerce.number().int().min(1).max(200).default(20),
+    batchDelaySeconds: z.coerce.number().int().min(0).max(600).default(15),
+  }),
   /** Multilingual content: each post/page has a language and links to its translations. */
   languages: z.object({
     enabled: z.coerce.boolean().default(false),

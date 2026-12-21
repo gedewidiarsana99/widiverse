@@ -13,5 +13,5 @@ export function postPath(post: { slug: string; publishedAt: Date | null }, struc
 /** Path segments reserved by the CMS; pages/posts cannot use these slugs. */
 export const RESERVED_SLUGS = new Set([
   "admin", "api", "login", "logout", "category", "tag", "author", "search", "archive", "blog", "feed.xml",
-  "sitemap.xml", "robots.txt", "uploads", "_next", "page",
+  "sitemap.xml", "robots.txt", "uploads", "_next", "page", "newsletter", "preview",
 ]);

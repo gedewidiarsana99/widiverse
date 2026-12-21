@@ -64,6 +64,13 @@
       "when": 1797835712198,
       "tag": "0008_multilingual",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797836011443,
+      "tag": "0009_newsletter",
+      "breakpoints": true
     }
   ]
 }

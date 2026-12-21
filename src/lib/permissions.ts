@@ -15,6 +15,7 @@ export const PERMISSIONS = {
   "pages.manage": "Create, edit and delete pages",
   "entries.manage": "Create, edit and delete custom content entries",
   "blocks.manage": "Create, edit and delete reusable blocks",
+  "newsletter.manage": "Manage newsletter subscribers and send campaigns",
   "types.manage": "Define custom content types and fields",
   "media.upload": "Upload media",
   "media.manage_any": "Edit/delete any media",

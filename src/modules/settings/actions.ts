@@ -11,7 +11,7 @@ import type { ActionResult } from "@/lib/utils";
 
 export async function saveSettingsAction(group: SettingsGroup, values: unknown): Promise<ActionResult> {
   try {
-    const ctx = await assertPermission(group === "code" ? "code.inject" : group === "seo" ? "seo.manage" : group === "api" ? "api.manage" : "settings.manage");
+    const ctx = await assertPermission(group === "code" ? "code.inject" : group === "seo" ? "seo.manage" : group === "api" ? "api.manage" : group === "newsletter" ? "newsletter.manage" : "settings.manage");
     const schema = settingsSchemas[group];
     if (!schema) return { ok: false, error: "Grup pengaturan tidak dikenal" };
     let input = values as Record<string, unknown>;
