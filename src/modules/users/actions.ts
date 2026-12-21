@@ -47,7 +47,11 @@ export async function saveUserAction(input: UserInput): Promise<ActionResult<{ i
       if (!m && !ctx.user.isSuperAdmin) return { ok: false, error: "Pengguna bukan anggota website ini" };
       if (m && m.level > ctx.role.level) return { ok: false, error: "Anda tidak dapat mengubah pengguna dengan role lebih tinggi." };
       if (id === ctx.user.id && role.level < ctx.role.level) return { ok: false, error: "Anda tidak dapat menurunkan role Anda sendiri." };
-      await db.update(users).set({ email, username: v.username, name: sanitizePlain(v.name), bio: v.bio, isSuperAdmin: role.key === "super_admin", ...(v.password ? { passwordHash: await bcrypt.hash(v.password, 12) } : {}) }).where(eq(users.id, id));
+      await db.update(users).set({ email, username: v.username, name: sanitizePlain(v.name), bio: v.bio, isSuperAdmin: role.key === "super_admin", ...(v.password ? { passwordHash: await bcrypt.hash(v.password, 12), failedLogins: 0, lockedUntil: null } : {}) }).where(eq(users.id, id));
+      if (v.password && id !== ctx.user.id) {
+        const { revokeAllSessions } = await import("@/lib/sessions");
+        await revokeAllSessions(id);
+      }
     } else {
       if (!v.password) return { ok: false, error: "Kata sandi wajib untuk pengguna baru", fieldErrors: { password: ["Wajib diisi"] } };
       const [row] = await db.insert(users).values({ email, username: v.username, name: sanitizePlain(v.name), bio: v.bio, passwordHash: await bcrypt.hash(v.password, 12), isSuperAdmin: role.key === "super_admin" }).returning({ id: users.id });
@@ -121,8 +125,16 @@ export async function updateProfileAction(input: z.input<typeof profileSchema>):
       patch.passwordHash = await bcrypt.hash(v.newPassword, 12);
     }
     await db.update(users).set(patch).where(eq(users.id, ctx.user.id));
+    let signedOut = 0;
+    if (v.newPassword) {
+      // A new password ends every other session (stolen cookies stop working).
+      const [{ auth }, { revokeAllSessions }, { notifySecurity }] = await Promise.all([import("@/auth"), import("@/lib/sessions"), import("@/modules/notifications/service")]);
+      signedOut = await revokeAllSessions(ctx.user.id, (await auth())?.sid);
+      await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "user.password_changed", entityType: "user", entityId: ctx.user.id, summary: `Mengganti kata sandi (${signedOut} sesi lain dikeluarkan)` });
+      await notifySecurity(ctx.user.id, "security.password_changed", "Kata sandi diganti", "Kata sandi akun Anda baru saja diganti dan semua perangkat lain sudah dikeluarkan. Kalau ini bukan Anda, segera atur ulang kata sandi.");
+    }
     revalidatePath("/admin", "layout");
-    return { ok: true, message: v.newPassword ? "Profil dan kata sandi diperbarui. Pakai kata sandi baru saat login berikutnya." : "Profil diperbarui" };
+    return { ok: true, message: v.newPassword ? `Profil dan kata sandi diperbarui${signedOut ? `; ${signedOut} perangkat lain dikeluarkan` : ""}. Pakai kata sandi baru saat login berikutnya.` : "Profil diperbarui" };
   } catch (e) {
     return err(e);
   }

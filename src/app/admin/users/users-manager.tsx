@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { KeyRound, Loader2, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { KeyRound, Loader2, Pencil, Plus, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
+import { adminDisableTotpAction } from "@/modules/users/security-actions";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -15,7 +16,7 @@ import { PERMISSIONS } from "@/lib/permissions";
 import { UserAvatar } from "@/components/admin/user-avatar";
 import { AvatarEditor } from "@/components/admin/avatar-editor";
 
-type U = { id: string; name: string; email: string; username: string; bio: string | null; avatarUrl: string | null; lastLoginAt: Date | null; roleKey: string; roleName: string; roleLevel: number; posts: number };
+type U = { id: string; name: string; email: string; username: string; bio: string | null; avatarUrl: string | null; lastLoginAt: Date | null; twoFactor: boolean; lockedUntil: Date | null; roleKey: string; roleName: string; roleLevel: number; posts: number };
 type R = { key: string; name: string; description: string; permissions: string[] };
 
 export function UsersManager({ users, roles, currentUserId, currentLevel }: { users: U[]; roles: R[]; currentUserId: string; currentLevel: number }) {
@@ -48,7 +49,13 @@ export function UsersManager({ users, roles, currentUserId, currentLevel }: { us
               <TR key={u.id}>
                 <TD><div className="flex items-center gap-3"><UserAvatar name={u.name} url={u.avatarUrl} className="size-9" /><div className="min-w-0"><div className="font-medium">{u.name}{u.id === currentUserId && <span className="ml-1 text-xs text-muted-foreground">(Anda)</span>}</div><div className="text-xs text-muted-foreground">@{u.username}</div></div></div></TD>
                 <TD className="hidden text-muted-foreground md:table-cell">{u.email}</TD>
-                <TD><Badge tone={tone(u.roleKey)}>{u.roleName}</Badge></TD>
+                <TD>
+                  <div className="flex flex-wrap gap-1">
+                    <Badge tone={tone(u.roleKey)}>{u.roleName}</Badge>
+                    {u.twoFactor && <Badge tone="green" title="Verifikasi dua langkah aktif">2FA</Badge>}
+                    {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <Badge tone="red" title={`Dikunci sampai ${format(new Date(u.lockedUntil), "HH:mm")}`}>Terkunci</Badge>}
+                  </div>
+                </TD>
                 <TD className="hidden sm:table-cell">{u.posts}</TD>
                 <TD className="hidden text-xs text-muted-foreground lg:table-cell">{u.lastLoginAt ? format(new Date(u.lastLoginAt), "d MMM yyyy HH:mm") : "—"}</TD>
                 <TD className="whitespace-nowrap text-right">
@@ -101,6 +108,12 @@ export function UsersManager({ users, roles, currentUserId, currentLevel }: { us
                   <Button type="button" variant="ghost" className="mr-auto" disabled={pending} title="Kirim email berisi link untuk membuat kata sandi baru"
                     onClick={() => { const id = editing.id; start(async () => { const r = await sendPasswordResetLinkAction(id); if (r.ok) toast.success(r.message); else toast.error(r.error); }); }}>
                     <KeyRound /> Kirim link reset sandi
+                  </Button>
+                )}
+                {editing !== "new" && editing.id !== currentUserId && editing.roleLevel <= currentLevel && editing.twoFactor && (
+                  <Button type="button" variant="ghost" className="text-destructive" disabled={pending} title="Untuk anggota yang kehilangan ponsel dan kode cadangannya"
+                    onClick={() => { const u = editing; if (!confirm(`Matikan verifikasi dua langkah milik ${u.name}? Semua sesinya juga dikeluarkan.`)) return; start(async () => { const r = await adminDisableTotpAction(u.id); if (r.ok) { toast.success(r.message); setEditing(null); router.refresh(); } else toast.error(r.error); }); }}>
+                    <ShieldOff /> Matikan 2FA
                   </Button>
                 )}
                 <Button type="button" variant="outline" onClick={() => setEditing(null)}>Batal</Button>

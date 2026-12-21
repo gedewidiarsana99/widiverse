@@ -2,7 +2,8 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { headers } from "next/headers";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, or } from "drizzle-orm";
+import { blocked, checkFormToken, countLinks, hasLink, tokenError, turnstileOn, verifyTurnstile } from "@/lib/antispam";
 import { z } from "zod";
 import { db } from "@/db";
 import { comments, posts, users } from "@/db/schema";
@@ -51,11 +52,6 @@ async function notifyNewComment(
 
 /* ---------------- Public: submit comment ---------------- */
 
-/** URLs, www.… and bare domains such as contoh.com / jasa-seo.co.id. */
-const LINK_SRC = String.raw`(?:https?:\/\/|www\.)\S+|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|net|org|info|biz|xyz|online|site|store|shop|top|club|io|co|id|me|link|click|live|app|dev|ru|cn)(?:\.[a-z]{2})?\b`;
-const LINK_RE = new RegExp(LINK_SRC, "gi");
-const LINK_RE_ONE = new RegExp(LINK_SRC, "i");
-
 const submitSchema = z.object({
   postId: z.uuid(),
   parentId: z.union([z.uuid(), z.literal("")]).optional(),
@@ -63,6 +59,8 @@ const submitSchema = z.object({
   email: z.union([z.literal(""), z.email()]).optional().default(""),
   content: z.string().trim().min(2, "Komentar terlalu pendek").max(5000),
   website: z.string().max(0).optional(), // honeypot – must stay empty
+  _t: z.string().max(200).optional(), // signed form token (src/lib/antispam.ts)
+  "cf-turnstile-response": z.string().max(4000).optional(),
 });
 
 export async function submitCommentAction(_: unknown, formData: FormData): Promise<ActionResult> {
@@ -77,6 +75,12 @@ export async function submitCommentAction(_: unknown, formData: FormData): Promi
 
   const settings = await getSettings(site.id);
   if (!settings.comments.enabled) return { ok: false, error: "Komentar dinonaktifkan." };
+  const anti = settings.antispam;
+  const tok = checkFormToken("comments", v._t, anti.minSeconds);
+  if (tok === "expired" || tok === "invalid") return { ok: false, error: tokenError[tok] };
+  if (turnstileOn(anti, "comments") && !(await verifyTurnstile(anti.turnstileSecretKey, v["cf-turnstile-response"], ip))) {
+    return { ok: false, error: "Verifikasi anti-robot gagal. Centang kotak verifikasi lalu kirim lagi." };
+  }
   const [post] = await db.select().from(posts).where(and(eq(posts.id, v.postId), eq(posts.siteId, site.id), eq(posts.status, "published")));
   if (!post || !post.allowComments) return { ok: false, error: "Komentar ditutup untuk artikel ini." };
   if (settings.comments.closeAfterDays > 0 && post.publishedAt && Date.now() - post.publishedAt.getTime() > settings.comments.closeAfterDays * 86400000) return { ok: false, error: "Komentar sudah ditutup." };
@@ -87,15 +91,27 @@ export async function submitCommentAction(_: unknown, formData: FormData): Promi
   if (settings.comments.requireNameEmail && (!name || !email)) return { ok: false, error: "Nama dan email wajib diisi." };
   const content = plainText(v.content);
 
+  if (anti.blockDuplicates) {
+    const since = new Date(Date.now() - 86400_000);
+    const [dup] = await db
+      .select({ id: comments.id })
+      .from(comments)
+      .where(and(eq(comments.siteId, site.id), eq(comments.content, content), gt(comments.createdAt, since), or(eq(comments.ip, ip), email ? eq(comments.authorEmail, email) : undefined)))
+      .limit(1);
+    if (dup) return { ok: false, error: "Komentar yang sama sudah Anda kirim." };
+  }
+
   let status: "pending" | "approved" | "spam" = settings.comments.requireApproval ? "pending" : "approved";
-  const blocked = settings.comments.blocklist.split("\n").map((w) => w.trim().toLowerCase()).filter(Boolean);
-  const hay = `${name} ${email} ${content}`.toLowerCase();
   // Comment text is shown as plain text (links are never clickable), but link
   // drops still need a human look: any link → moderation, a name that is a
-  // link/domain or more than 3 links → spam.
-  const links = content.match(LINK_RE)?.length ?? 0;
-  if (v.website || blocked.some((w) => hay.includes(w)) || LINK_RE_ONE.test(name) || links > 3) status = "spam";
+  // link/domain or more links than allowed → spam. So is a form sent faster than a human can type.
+  const links = countLinks(content);
+  if (v.website || tok === "too_fast" || blocked(settings.comments.blocklist, name, email, content, ip) || hasLink(name) || links > anti.maxLinks) status = "spam";
   else if (links > 0 && status === "approved") status = "pending";
+  else if (status === "pending" && links === 0 && anti.autoApproveKnown && email) {
+    const [known] = await db.select({ id: comments.id }).from(comments).where(and(eq(comments.siteId, site.id), eq(comments.authorEmail, email), eq(comments.status, "approved"))).limit(1);
+    if (known) status = "approved";
+  }
 
   if (v.parentId) {
     const [parent] = await db.select({ id: comments.id }).from(comments).where(and(eq(comments.id, v.parentId), eq(comments.postId, post.id)));
@@ -109,6 +125,12 @@ export async function submitCommentAction(_: unknown, formData: FormData): Promi
   revalidatePath("/", "layout");
   if (status !== "spam") {
     const commenterId = session?.user?.id ?? null;
+    if (status === "pending") {
+      after(async () => {
+        const { notify } = await import("@/modules/notifications/service");
+        await notify({ siteId: site.id, to: { permission: "comments.moderate" }, exclude: commenterId ? [commenterId] : [], category: "comments", type: "comment.pending", title: `Komentar menunggu moderasi di “${post.title}”`, body: `${name || "Anonim"}: ${content.slice(0, 160)}`, url: "/admin/comments?status=pending" });
+      });
+    }
     after(() => notifyNewComment(site.id, { postId: post.id, postTitle: post.title, postSlug: post.slug, postPublishedAt: post.publishedAt, authorId: post.authorId }, { id: created.id, name: name || "Anonim", content, status, commenterId }).catch((e) => console.error("[mail] notifikasi komentar gagal", e)));
   }
   return { ok: true, message: status === "approved" ? "Komentar diterbitkan. Terima kasih!" : "Komentar Anda menunggu moderasi." };

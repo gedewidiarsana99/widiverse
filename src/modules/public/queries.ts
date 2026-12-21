@@ -299,6 +299,7 @@ export const getSiteContext = cache(async (site: PublicSite): Promise<SiteContex
     resolveWidgets(site.id, "footer", social),
   ]);
   return {
+    siteId: site.id,
     name: settings.general.siteName,
     tagline: settings.general.tagline,
     logoUrl: settings.general.logoUrl,

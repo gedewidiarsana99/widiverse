@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
-  DatabaseBackup, FileText, Globe, History, Image, LayoutDashboard, LayoutGrid, Menu, MessageSquare, Palette, Search, Settings,
+  DatabaseBackup, FileText, Globe, History, Image, Inbox, LayoutDashboard, LayoutGrid, Menu, MessageSquare, Palette, Search, Settings,
   SlidersHorizontal, StickyNote, Users, X, ExternalLink, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -11,10 +11,10 @@ import type { NavGroup } from "./nav-config";
 import { adminUrl } from "@/lib/admin-path";
 
 const ICONS: Record<string, LucideIcon> = {
-  DatabaseBackup, FileText, Globe, History, Image, LayoutDashboard, LayoutGrid, Menu, MessageSquare, Palette, Search, Settings, SlidersHorizontal, StickyNote, Users,
+  DatabaseBackup, FileText, Globe, History, Image, Inbox, LayoutDashboard, LayoutGrid, Menu, MessageSquare, Palette, Search, Settings, SlidersHorizontal, StickyNote, Users,
 };
 
-export function AdminSidebar({ nav, siteName, pendingComments }: { nav: NavGroup[]; siteName: string; pendingComments: number }) {
+export function AdminSidebar({ nav, siteName, pendingComments, newMessages = 0 }: { nav: NavGroup[]; siteName: string; pendingComments: number; newMessages?: number }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const isActive = (href: string) => (href === adminUrl("/admin") ? pathname === adminUrl("/admin") : pathname === href || pathname.startsWith(href + "/"));
@@ -52,6 +52,9 @@ export function AdminSidebar({ nav, siteName, pendingComments }: { nav: NavGroup
                       <span className="flex-1">{item.label}</span>
                       {item.href === adminUrl("/admin/comments") && pendingComments > 0 && (
                         <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">{pendingComments}</span>
+                      )}
+                      {item.href === adminUrl("/admin/messages") && newMessages > 0 && (
+                        <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">{newMessages}</span>
                       )}
                     </Link>
                     {item.children && active && (

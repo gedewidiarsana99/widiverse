@@ -220,13 +220,17 @@ Popup dan menu mobile dirender lewat portal ke `<body>`, karena `backdrop-filter
 
 - **Menu:** item bisa bersarang dua level dan diurutkan dengan dnd-kit. Lokasinya `header` dan `footer`. Tautan bisa mengarah ke artikel, halaman, kategori, tag, atau URL kustom.
 - **Widget:** area `sidebar` dan `footer`. Tipe yang tersedia: search, recent_posts, popular_posts, categories, tags, social, dan html (disanitasi).
-- **Komentar:** dilindungi honeypot, rate limit per IP, daftar kata blokir, dan opsi wajib moderasi. Status komentar: `pending`, `approved`, `spam`, atau `trash`. Admin bisa membalas langsung.
-- **Pengaturan** (`src/lib/settings-schema.ts`) dikelompokkan menjadi general, reading, writing, comments, smtp, social, analytics (GA4/GTM), seo, dan code (injeksi head/body). Password SMTP tidak pernah dikirim balik ke klien.
+- **Komentar:** dilindungi honeypot, rate limit per IP, daftar kata blokir (juga mencocokkan IP), dan opsi wajib moderasi. Pengaturan → Anti-spam menambah: token waktu-isi bertanda tangan (`src/lib/antispam.ts`, form yang dikirim terlalu cepat jadi spam), batas jumlah tautan, penolakan komentar duplikat 24 jam, auto-setujui komentator yang pernah disetujui, dan Cloudflare Turnstile opsional (secret key disamarkan seperti password SMTP dan dikosongkan di backup). Status komentar: `pending`, `approved`, `spam`, atau `trash`. Admin bisa membalas langsung.
+- **Form kontak:** halaman bertemplate "Kontak" menampilkan form (`src/components/site/contact-section.tsx`) dengan pengecekan anti-spam yang sama plus rate limit 3 pesan/10 menit per IP. Pesan disimpan di `contact_messages` (new/read/archived/spam), dikirim ke email Pengaturan → Form Kontak (Reply-To = pengirim), dan dikelola di Admin → Pesan (izin `messages.manage`). Pesan kontak belum ikut backup.
+- **Notifikasi:** tabel `notifications` per pengguna, lonceng di topbar (polling 60 dtk), halaman /admin/notifications, disimpan 90 hari. `notify()` di `src/modules/notifications/service.ts` mengirim ke daftar user atau ke semua pemegang izin, dan juga email sesuai preferensi per kategori (keamanan, review, pesan, komentar) yang diatur di Profil → Keamanan. Pemicu: komentar menunggu moderasi, artikel dikirim untuk review, artikel review disetujui, pesan kontak, dan peristiwa keamanan akun.
+- **Pengaturan** (`src/lib/settings-schema.ts`) dikelompokkan menjadi general, reading, writing, comments, antispam, contact, smtp, social, analytics (GA4/GTM), seo, dan code (injeksi head/body). Password SMTP tidak pernah dikirim balik ke klien.
 
 ## 10. Keamanan
 
 - Password di-hash dengan bcrypt (cost 12). Login dibatasi 8 percobaan per 15 menit untuk setiap kombinasi IP dan identitas, dan pembandingannya waktu-konstan agar tidak membocorkan apakah akun ada.
-- Session memakai JWT Auth.js dengan cookie httpOnly. Server Actions sudah dilindungi dari CSRF oleh pengecekan Origin bawaan Next.js.
+- Akun dikunci 15 menit setelah 10 kali gagal login berturut-turut (pemilik akun diberi notifikasi).
+- Verifikasi dua langkah (TOTP, RFC 6238) opsional per akun di Profil → Keamanan, dengan 10 kode cadangan (disimpan sebagai hash). Secret dienkripsi AES-256-GCM dengan kunci turunan `AUTH_SECRET`, jadi **mengganti `AUTH_SECRET` mematikan 2FA semua akun** (pengguna perlu reset lewat admin atau `npm run reset-password`). Admin dengan `users.manage` bisa mematikan 2FA pengguna yang kehilangan ponsel.
+- Session memakai JWT Auth.js dengan cookie httpOnly, tetapi setiap JWT terikat ke baris `user_sessions`. Mengeluarkan perangkat, mengganti/mereset kata sandi, atau logout mencabut baris itu, dan JWT-nya ditolak dalam ≤30 detik (cache per proses). Login dari perangkat baru memicu notifikasi. Server Actions sudah dilindungi dari CSRF oleh pengecekan Origin bawaan Next.js.
 - SQL injection dicegah karena semua query diparameterisasi (Drizzle). Pada `sql` mentah, nilai juga dikirim sebagai parameter.
 - Pencegahan XSS:
   - Konten disanitasi saat disimpan.
@@ -279,7 +283,7 @@ Fitur ini menyamarkan alamat, bukan pengganti keamanan. Password kuat dan batas 
 
 ## 12. Batasan yang diketahui
 
-- Sesi login memakai JWT, jadi sesi yang sudah terbuka di perangkat lain tetap aktif sampai kedaluwarsa (7 hari) walaupun kata sandi diganti.
+- Kode QR untuk 2FA belum dibuat; pengguna memasukkan kunci penyiapan secara manual atau mengetuk tautan `otpauth://` di ponsel.
 - Input rule Markdown di Tiptap (misalnya mengetik `## ` lalu spasi) belum terverifikasi lewat otomasi browser. Tombol toolbar dan impor Markdown sudah diuji.
 - Rate limiter in-memory belum dibagi antar instance (lihat bagian 11).
 - Banyak label form belum dihubungkan ke input lewat `htmlFor`. Ini perlu dibenahi untuk aksesibilitas.

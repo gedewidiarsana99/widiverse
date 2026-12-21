@@ -77,6 +77,7 @@ async function collect(siteId: string): Promise<BackupData> {
 
   // Never export secrets.
   for (const r of settingRows) if (r.key === "smtp" && r.value && typeof r.value === "object") r.value = { ...(r.value as Row), password: "" };
+  for (const r of settingRows) if (r.key === "antispam" && r.value && typeof r.value === "object") r.value = { ...(r.value as Row), turnstileSecretKey: "" };
 
   // Authors: site members + anyone referenced by content.
   const referenced = new Set<string>();
@@ -339,6 +340,10 @@ export async function restoreBackup(ctx: Ctx, bytes: Uint8Array, opts: { safetyB
   const [smtpNow] = await db.select().from(siteSettings).where(and(eq(siteSettings.siteId, siteId), eq(siteSettings.key, "smtp")));
   const currentPass = (smtpNow?.value as Row | undefined)?.password;
   for (const r of mapped.siteSettings!) if (r.key === "smtp" && r.value && typeof r.value === "object" && currentPass && !(r.value as Row).password) r.value = { ...(r.value as Row), password: currentPass };
+  // Same for the Turnstile secret key.
+  const [antiNow] = await db.select().from(siteSettings).where(and(eq(siteSettings.siteId, siteId), eq(siteSettings.key, "antispam")));
+  const currentTs = (antiNow?.value as Row | undefined)?.turnstileSecretKey;
+  for (const r of mapped.siteSettings!) if (r.key === "antispam" && r.value && typeof r.value === "object" && currentTs && !(r.value as Row).turnstileSecretKey) r.value = { ...(r.value as Row), turnstileSecretKey: currentTs };
 
   const oldMedia = await db.select({ storageKey: media.storageKey, url: media.url, variants: media.variants }).from(media).where(eq(media.siteId, siteId));
   const [themeOk] = await db.select({ key: themes.key }).from(themes).where(eq(themes.key, data.site.themeKey));

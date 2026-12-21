@@ -108,6 +108,7 @@ export function PageEditor(props: Props) {
                 <option value="full-width">Lebar penuh</option>
                 <option value="landing">Landing (tanpa judul)</option>
                 <option value="contact">Kontak (dengan kartu email &amp; sosial media)</option>
+                <option value="sitemap">Peta situs (daftar halaman &amp; artikel otomatis)</option>
               </Select>
             </Field>
             <Field label="Halaman induk">

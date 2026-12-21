@@ -16,6 +16,7 @@ export const PERMISSIONS = {
   "media.manage_any": "Edit/delete any media",
   "taxonomy.manage": "Manage categories and tags",
   "comments.moderate": "Moderate comments",
+  "messages.manage": "Read contact form messages",
   "appearance.manage": "Manage menus and widgets",
   "themes.manage": "Activate and configure themes",
   "code.inject": "Insert custom HTML / JavaScript",
@@ -61,6 +62,7 @@ export const ROLES: Record<RoleKey, { name: string; level: number; description: 
       "media.manage_any",
       "taxonomy.manage",
       "comments.moderate",
+      "messages.manage",
     ],
   },
   author: {

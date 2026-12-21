@@ -20,6 +20,7 @@ export const ADMIN_NAV: NavGroup[] = [
       { label: "Halaman", href: "/admin/pages", icon: "StickyNote", permission: "pages.manage" },
       { label: "Media", href: "/admin/media", icon: "Image", permission: "media.upload" },
       { label: "Komentar", href: "/admin/comments", icon: "MessageSquare", permission: "comments.moderate" },
+      { label: "Pesan", href: "/admin/messages", icon: "Inbox", permission: "messages.manage" },
     ],
   },
   {

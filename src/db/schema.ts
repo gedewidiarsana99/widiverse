@@ -98,10 +98,43 @@ export const users = pgTable(
     avatarUrl: text("avatar_url"),
     isSuperAdmin: boolean("is_super_admin").notNull().default(false),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    /** TOTP secret, AES-GCM encrypted with AUTH_SECRET (src/lib/totp.ts). Set during setup, active once totpEnabledAt is set. */
+    totpSecret: text("totp_secret"),
+    totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
+    /** Last accepted TOTP time step: a code is never accepted twice. */
+    totpLastStep: integer("totp_last_step"),
+    /** SHA-256 hashes of unused one-time backup codes. */
+    backupCodes: jsonb("backup_codes").$type<string[]>().default([]).notNull(),
+    /** Failed sign-ins in a row (any IP); reaching the limit sets lockedUntil. */
+    failedLogins: integer("failed_logins").notNull().default(0),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    /** Email notification preferences per category (see src/modules/notifications/types.ts). */
+    notifyPrefs: jsonb("notify_prefs").$type<Record<string, boolean>>().default({}).notNull(),
     ...timestamps,
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [uniqueIndex("users_email_uq").on(t.email), uniqueIndex("users_username_uq").on(t.username)],
+);
+
+/**
+ * One row per sign-in. The JWT carries the row id (`sid`); a revoked or expired
+ * row ends that session on its next request (src/auth.ts).
+ */
+export const userSessions = pgTable(
+  "user_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).defaultNow().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [index("user_sessions_user_idx").on(t.userId, t.createdAt)],
 );
 
 export const roles = pgTable("roles", {
@@ -485,6 +518,48 @@ export const activityLogs = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`).notNull(),
   },
   (t) => [index("activity_site_created_idx").on(t.siteId, t.createdAt)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Contact form & notifications                                        */
+/* ------------------------------------------------------------------ */
+
+export const contactMessages = pgTable(
+  "contact_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    subject: text("subject"),
+    message: text("message").notNull(),
+    status: text("status").notNull().default("new"), // new | read | archived | spam
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("contact_site_status_idx").on(t.siteId, t.status, t.createdAt)],
+);
+
+/** In-app notifications shown under the bell in the admin topbar. */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id").references(() => sites.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    url: text("url"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("notifications_user_idx").on(t.userId, t.readAt, t.createdAt)],
 );
 
 /* ------------------------------------------------------------------ */

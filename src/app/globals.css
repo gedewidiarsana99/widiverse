@@ -180,6 +180,38 @@
 }
 .contact-card__link:hover { border-color: var(--cc-accent); color: color-mix(in srgb, var(--cc-accent) 80%, currentColor); }
 
+/* Contact form on "Kontak" pages (src/components/site/contact-form.tsx). Same accent as the card. */
+.contact-form {
+  --cc-accent: var(--tk-cta, var(--primary));
+  --cc-on-accent: var(--primary-foreground, #fff);
+  --cc-line: color-mix(in srgb, currentColor 16%, transparent);
+  --cc-mute: color-mix(in srgb, currentColor 68%, transparent);
+  margin-top: 2.5rem;
+  padding: 2rem 1.5rem;
+  border: 1px solid var(--cc-line);
+  border-radius: 1.25rem;
+}
+.tk .contact-form, .tk-vars .contact-form { --cc-on-accent: #fff; }
+.contact-form__title { font-family: var(--heading-font, inherit); font-size: 1.25rem; font-weight: 700; line-height: 1.3; }
+.contact-form__intro { margin-top: .375rem; font-size: .9rem; line-height: 1.6; color: var(--cc-mute); }
+.contact-form__grid { display: grid; gap: 1rem; margin-top: 1.25rem; }
+@media (min-width: 640px) { .contact-form__grid { grid-template-columns: 1fr 1fr; } .contact-form__field--wide { grid-column: 1 / -1; } }
+.contact-form__field { display: grid; gap: .375rem; font-size: .85rem; font-weight: 500; }
+.contact-form__field input, .contact-form__field textarea {
+  width: 100%; padding: .6rem .8rem; border: 1px solid var(--cc-line); border-radius: .75rem;
+  background: transparent; color: inherit; font: inherit; font-weight: 400; font-size: .95rem; outline: none;
+}
+.contact-form__field textarea { resize: vertical; min-height: 8rem; }
+.contact-form__field input:focus, .contact-form__field textarea:focus { border-color: var(--cc-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cc-accent) 22%, transparent); }
+.contact-form__submit {
+  display: inline-flex; align-items: center; gap: .5rem; padding: .7rem 1.4rem; border-radius: 9999px;
+  background: var(--cc-accent); color: var(--cc-on-accent); font-weight: 600; font-size: .9rem; cursor: pointer;
+}
+.contact-form__submit:disabled { opacity: .6; cursor: default; }
+.contact-form__submit:not(:disabled):hover { filter: brightness(1.08); }
+.contact-form__error { font-size: .875rem; color: #dc2626; }
+.contact-form__done { margin-top: 1.25rem; padding: .9rem 1rem; border-radius: .75rem; background: color-mix(in srgb, #10b981 14%, transparent); font-size: .95rem; }
+
 /* "Kembali ke beranda" at the end of posts and pages (src/components/site/back-home.tsx). */
 .back-home-wrap { margin-top: 3rem; padding-top: 1.75rem; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
 .back-home {
@@ -192,3 +224,8 @@
 .back-home:hover { border-color: var(--bh-accent); color: var(--bh-accent); background: color-mix(in srgb, var(--bh-accent) 8%, transparent); }
 .back-home svg { transition: transform .15s; }
 .back-home:hover svg { transform: translateX(-3px); }
+
+/* "Peta situs" template (src/components/site/sitemap-list.tsx). */
+.sitemap-list { margin-top: 1.5rem; }
+.sitemap-list__count { font-size: .8em; font-weight: 500; opacity: .6; }
+.sitemap-list__desc { margin-top: -.25rem; font-size: .9rem; opacity: .75; }

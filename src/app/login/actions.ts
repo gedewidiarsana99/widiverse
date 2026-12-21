@@ -15,27 +15,30 @@ import { mailConfigured } from "@/lib/mail";
 import { logActivity } from "@/lib/activity";
 import { sendResetEmail, verifyResetToken } from "@/modules/users/password-reset";
 
-export type LoginState = { error?: string; redirectTo?: string } | undefined;
+export type LoginState = { error?: string; redirectTo?: string; needCode?: boolean } | undefined;
 
 /**
  * Signs in without a server-side redirect: the form then does a full page load
  * of `redirectTo`. A server-action redirect is rendered internally and skips
  * src/proxy.ts, so a custom ADMIN_PATH would answer 404 on the first load.
+ *
+ * Accounts with two-factor authentication answer `needCode` after a correct
+ * password; the form then asks for the code and submits all three fields again.
  */
 export async function loginAction(_: LoginState, formData: FormData): Promise<LoginState> {
   const cb = String(formData.get("callbackUrl") || "");
   const redirectTo = cb.startsWith("/") && !cb.startsWith("//") ? cb : adminUrl("/admin");
   try {
-    await signIn("credentials", { email: formData.get("email"), password: formData.get("password"), redirect: false });
+    await signIn("credentials", { email: formData.get("email"), password: formData.get("password"), code: formData.get("code") ?? "", redirect: false });
     return { redirectTo };
   } catch (e) {
     if (e instanceof AuthError) {
-      return {
-        error:
-          (e as AuthError & { code?: string }).code === "rate_limited"
-            ? "Terlalu banyak percobaan. Coba lagi dalam 15 menit."
-            : "Email/username atau kata sandi salah.",
-      };
+      const code = (e as AuthError & { code?: string }).code;
+      if (code === "totp_required") return { needCode: true };
+      if (code === "totp_invalid") return { needCode: true, error: "Kode verifikasi salah atau sudah dipakai." };
+      if (code === "locked") return { error: "Akun dikunci sementara karena terlalu banyak percobaan gagal. Coba lagi dalam 15 menit, atau atur ulang kata sandi." };
+      if (code === "rate_limited") return { error: "Terlalu banyak percobaan. Coba lagi dalam 15 menit." };
+      return { error: "Email/username atau kata sandi salah." };
     }
     throw e;
   }
@@ -85,8 +88,11 @@ export async function resetPasswordAction(_: ResetState, formData: FormData): Pr
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const user = await verifyResetToken(String(formData.get("token") || ""));
   if (!user) return { error: "Link sudah kedaluwarsa atau sudah dipakai. Minta link baru." };
-  await db.update(users).set({ passwordHash: await bcrypt.hash(parsed.data, 12) }).where(eq(users.id, user.id));
+  await db.update(users).set({ passwordHash: await bcrypt.hash(parsed.data, 12), failedLogins: 0, lockedUntil: null }).where(eq(users.id, user.id));
+  const [{ revokeAllSessions }, { notifySecurity }] = await Promise.all([import("@/lib/sessions"), import("@/modules/notifications/service")]);
+  const signedOut = await revokeAllSessions(user.id);
   const site = await getPublicSite();
-  if (site) await logActivity({ siteId: site.id, userId: user.id, action: "user.password_reset", entityType: "user", entityId: user.id, summary: "Mengatur ulang kata sandi lewat link email", meta: { ip } });
+  if (site) await logActivity({ siteId: site.id, userId: user.id, action: "user.password_reset", entityType: "user", entityId: user.id, summary: `Mengatur ulang kata sandi lewat link email (${signedOut} sesi dikeluarkan)`, meta: { ip } });
+  after(() => notifySecurity(user.id, "security.password_changed", "Kata sandi diatur ulang", `Kata sandi akun Anda diatur ulang lewat link email (IP ${ip}) dan semua sesi dikeluarkan. Kalau ini bukan Anda, segera hubungi administrator.`));
   return { done: true, loginUrl: loginPath() };
 }

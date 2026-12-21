@@ -1,6 +1,7 @@
 "use server";
 import { cookies } from "next/headers";
-import { signOut } from "@/auth";
+import { auth, signOut } from "@/auth";
+import { revokeSession } from "@/lib/sessions";
 import { ADMIN_SITE_COOKIE, getAdminContext, sendToLogin } from "@/lib/rbac";
 import { isLoginHidden } from "@/lib/admin-path";
 import { db } from "@/db";
@@ -20,5 +21,7 @@ export async function switchSiteAction(siteId: string): Promise<boolean> {
 }
 
 export async function logoutAction() {
+  const session = await auth();
+  if (session?.sid && session.user?.id) await revokeSession(session.user.id, session.sid);
   await signOut({ redirectTo: isLoginHidden() ? "/" : "/login" });
 }

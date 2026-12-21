@@ -80,6 +80,7 @@ export type WidgetData =
   | { id: string; type: "html"; title: string | null; html: string };
 
 export type SiteContext = {
+  siteId: string;
   name: string;
   tagline: string;
   logoUrl: string;

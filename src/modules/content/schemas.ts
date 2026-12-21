@@ -38,7 +38,7 @@ export const pageInputSchema = z.object({
   content: z.string().max(2_000_000).default(""),
   status: postStatusSchema.default("draft"),
   publishedAt: z.string().optional().nullable(),
-  template: z.enum(["default", "full-width", "landing", "contact"]).default("default"),
+  template: z.enum(["default", "full-width", "landing", "contact", "sitemap"]).default("default"),
   parentId: z.uuid().nullable().optional(),
   menuOrder: z.coerce.number().int().default(0),
   featuredImageId: z.uuid().nullable().optional(),

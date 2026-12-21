@@ -1,6 +1,7 @@
 /** Default templates (header, footer, single, page, listing…) used by bundled themes. */
+import { SitemapList } from "@/components/site/sitemap-list";
 import { BackHome } from "@/components/site/back-home";
-import { ContactCard } from "@/components/site/contact-card";
+import { ContactSection } from "@/components/site/contact-section";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import type { AuthorProps, CategoriesIndexProps, ListingProps, SinglePageProps, SinglePostProps, SiteContext } from "../types";
@@ -128,7 +129,8 @@ export function SinglePage({ site, page, breadcrumbs }: SinglePageProps) {
         )}
         {page.featuredImage && <Img img={page.featuredImage} priority className="mb-8 w-full rounded-2xl object-cover" />}
         <div className="prose-cms" dangerouslySetInnerHTML={{ __html: page.contentHtml }} />
-        {page.template === "contact" && <ContactCard site={site} />}
+        {page.template === "contact" && <ContactSection site={site} />}
+        {page.template === "sitemap" && <SitemapList site={site} />}
         {page.template !== "landing" && <BackHome />}
       </article>
     </WithSidebar>

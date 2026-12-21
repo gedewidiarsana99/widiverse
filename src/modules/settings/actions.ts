@@ -19,6 +19,10 @@ export async function saveSettingsAction(group: SettingsGroup, values: unknown):
       const { getSettings } = await import("@/lib/settings");
       input = { ...input, password: (await getSettings(ctx.site.id)).smtp.password };
     }
+    if (group === "antispam" && input?.turnstileSecretKey === "__unchanged__") {
+      const { getSettings } = await import("@/lib/settings");
+      input = { ...input, turnstileSecretKey: (await getSettings(ctx.site.id)).antispam.turnstileSecretKey };
+    }
     const parsed = schema.safeParse(input);
     if (!parsed.success) return { ok: false, error: "Periksa kembali isian", fieldErrors: Object.fromEntries(parsed.error.issues.map((i) => [i.path.join("."), [i.message]])) };
     await saveSettingsGroup(ctx.site.id, group, parsed.data as never);

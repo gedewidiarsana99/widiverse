@@ -16,7 +16,11 @@ export default async function SettingsPage() {
     db.select({ id: categories.id, name: categories.name }).from(categories).where(eq(categories.siteId, ctx.site.id)).orderBy(asc(categories.name)),
   ]);
   // Never send the stored SMTP password back to the browser.
-  const safe = { ...settings, smtp: { ...settings.smtp, password: settings.smtp.password ? "__unchanged__" : "" } };
+  const safe = {
+    ...settings,
+    smtp: { ...settings.smtp, password: settings.smtp.password ? "__unchanged__" : "" },
+    antispam: { ...settings.antispam, turnstileSecretKey: settings.antispam.turnstileSecretKey ? "__unchanged__" : "" },
+  };
   return (
     <>
       <PageHeader title="Pengaturan" description="Pengaturan global website ini." />

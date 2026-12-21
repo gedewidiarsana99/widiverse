@@ -5,7 +5,9 @@
  * enforces RBAC + tenant scoping.
  */
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
+import { notify } from "@/modules/notifications/service";
 import { db } from "@/db";
 import { postCategories, postRevisions, postTags, posts, tags, categories } from "@/db/schema";
 import { assertPermission, PermissionError, type AdminContext } from "@/lib/rbac";
@@ -120,9 +122,16 @@ export async function savePostAction(input: PostInput): Promise<ActionResult<{ i
       entityId: id,
       summary: `${existing ? "Memperbarui" : "Membuat"} artikel “${v.title}” (${status})`,
     });
+    // Review workflow notifications.
+    const siteId = ctx.site.id;
+    if (status === "pending" && existing?.status !== "pending") {
+      after(() => notify({ siteId, to: { permission: "posts.publish" }, exclude: [ctx.user.id], category: "reviews", type: "post.review_requested", title: `Artikel menunggu review: “${v.title}”`, body: `${ctx.user.name} mengirim artikel untuk direview.`, url: `/admin/posts/${id}` }));
+    } else if (existing?.status === "pending" && (status === "published" || status === "scheduled") && authorId !== ctx.user.id) {
+      after(() => notify({ siteId, to: { userIds: [authorId] }, category: "reviews", type: "post.approved", title: status === "published" ? `Artikel Anda diterbitkan: “${v.title}”` : `Artikel Anda dijadwalkan: “${v.title}”`, body: `Disetujui oleh ${ctx.user.name}.`, url: `/admin/posts/${id}` }));
+    }
     revalidatePublic();
     revalidatePath("/admin/posts");
-    return { ok: true, data: { id, slug, status }, message: status === "published" ? "Artikel diterbitkan" : status === "scheduled" ? "Artikel dijadwalkan" : "Tersimpan" };
+    return { ok: true, data: { id, slug, status }, message: status === "published" ? "Artikel diterbitkan" : status === "scheduled" ? "Artikel dijadwalkan" : status === "pending" && existing?.status !== "pending" ? "Dikirim untuk review" : "Tersimpan" };
   } catch (e) {
     return fail(e);
   }

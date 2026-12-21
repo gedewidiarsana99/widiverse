@@ -45,6 +45,31 @@ export const settingsSchemas = {
     notifyAuthor: z.coerce.boolean().default(true),
     notifyEmail: z.union([z.literal(""), z.email("Email tidak valid")]).default(""),
   }),
+  /** Shared by comments and the contact form (src/lib/antispam.ts). */
+  antispam: z.object({
+    // A human needs a few seconds to fill in a form; faster submissions are marked spam.
+    minSeconds: z.coerce.number().int().min(0).max(60).default(3),
+    // More links than this → spam (comments and contact messages). 0 = any link is spam.
+    maxLinks: z.coerce.number().int().min(0).max(20).default(3),
+    // Same text from the same email/IP within 24 hours is refused.
+    blockDuplicates: z.coerce.boolean().default(true),
+    // Commenters whose earlier comment was approved skip moderation (when it has no links).
+    autoApproveKnown: z.coerce.boolean().default(false),
+    // Cloudflare Turnstile (free, privacy-friendly CAPTCHA). Empty keys = off.
+    turnstileSiteKey: z.string().trim().max(200).default(""),
+    turnstileSecretKey: z.string().trim().max(200).default(""),
+    turnstileComments: z.coerce.boolean().default(true),
+    turnstileContact: z.coerce.boolean().default(true),
+  }),
+  contact: z.object({
+    enabled: z.coerce.boolean().default(true),
+    // Where new messages are emailed. Empty = the contact email in General, then none.
+    notifyEmail: z.union([z.literal(""), z.email("Email tidak valid")]).default(""),
+    heading: z.string().max(120).default("Kirim Pesan"),
+    intro: z.string().max(500).default("Isi formulir di bawah ini, kami akan membalas lewat email."),
+    successMessage: z.string().max(300).default("Terima kasih! Pesan Anda sudah kami terima."),
+    askSubject: z.coerce.boolean().default(true),
+  }),
   smtp: z.object({
     host: z.string().default(""),
     port: z.coerce.number().int().min(0).max(65535).default(587),
