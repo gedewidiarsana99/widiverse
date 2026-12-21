@@ -1,15 +1,47 @@
-# Checks the code and builds deployable packages on Linux.
+# Checks the code and builds deployable packages on Linux, on every branch.
+# - Summary tab: what the branch changes compared with main.
 # - Artifact "cms-standalone": for cPanel / Nimbus / PM2 (download from the run page).
 # - Docker image build check (the VPS builds its own image with docker compose).
 name: build
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 
 jobs:
+  # Lists what a branch adds compared with main on the run page (Summary tab).
+  summary:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Write change summary
+        run: |
+          {
+            echo "## Perubahan di \`${GITHUB_REF_NAME}\`"
+            if [ "${GITHUB_REF_NAME}" = "main" ]; then
+              echo "Commit terbaru di main:"; echo
+              git log -1 --format='### %s%n%n%b' HEAD
+            else
+              echo "Dibandingkan dengan \`main\`."; echo
+              echo "### Commit"
+              git log --format='- **%s** (%h)' origin/main..HEAD
+              echo
+              git log --format='%b' origin/main..HEAD | grep -v '^Co-Authored-By' || true
+              echo
+              echo "### File yang berubah"
+              echo '```'
+              git diff --stat origin/main...HEAD | tail -n 60
+              echo '```'
+            fi
+            echo
+            echo "Paket deploy **cms-standalone** ada di bagian *Artifacts* di bawah, setelah job *standalone* selesai."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   standalone:
     runs-on: ubuntu-latest
     env:
