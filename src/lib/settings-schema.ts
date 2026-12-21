@@ -131,6 +131,21 @@ export const settingsSchemas = {
     testMode: z.coerce.boolean().default(false),
     adsTxtExtra: z.string().max(5000).default(""),
   }),
+  /** Built-in plugins (src/lib/plugins.ts), switched on per site. */
+  plugins: z.object({
+    toc: z.coerce.boolean().default(false),
+    tocMinHeadings: z.coerce.number().int().min(2).max(10).default(3),
+    tocTitle: z.string().trim().max(60).default("Daftar isi"),
+    tocOnPages: z.coerce.boolean().default(false),
+    share: z.coerce.boolean().default(false),
+    shareNetworks: z.array(z.enum(["whatsapp", "facebook", "x", "telegram", "linkedin", "email", "copy"])).default(["whatsapp", "facebook", "x", "telegram", "copy"]),
+    shareLabel: z.string().trim().max(60).default("Bagikan artikel ini"),
+    externalLinks: z.coerce.boolean().default(false),
+    readingProgress: z.coerce.boolean().default(false),
+    copyCode: z.coerce.boolean().default(false),
+    backToTop: z.coerce.boolean().default(true),
+    imageLightbox: z.coerce.boolean().default(true),
+  }),
   api: z.object({
     /** The read-only REST API at /api/v1. */
     enabled: z.coerce.boolean().default(false),
