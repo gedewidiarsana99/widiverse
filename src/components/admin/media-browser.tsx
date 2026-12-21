@@ -2,18 +2,38 @@
 /** Media grid with upload, search, type filter and a details panel. Used by the Media Library page and the picker dialog. */
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { FileText, Film, Loader2, Music, Search, Trash2, UploadCloud, Copy, Check } from "lucide-react";
+import { FileText, Film, Loader2, Music, Search, Trash2, UploadCloud, Copy, Check, FolderPlus, FolderPen, FolderX } from "lucide-react";
 import { cn, formatBytes } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { EmptyState, Skeleton } from "@/components/ui/card";
-import { deleteMediaAction, updateMediaAction } from "@/modules/media/actions";
+import { createFolderAction, deleteFolderAction, deleteMediaAction, moveMediaAction, renameFolderAction, updateMediaAction } from "@/modules/media/actions";
 
 export type MediaItem = {
   id: string; url: string; filename: string; originalName: string; mimeType: string; kind: string; size: number;
   width: number | null; height: number | null; alt: string | null; title: string | null; caption: string | null;
-  variants: { width: number; url: string }[]; createdAt: string;
+  variants: { width: number; url: string }[]; createdAt: string; folderId?: string | null;
 };
+
+export type MediaFolder = { id: string; name: string; parentId: string | null };
+
+/** Folders as a flat list in tree order, with their depth (for indented <option>s). */
+function folderTree(folders: MediaFolder[]) {
+  const out: (MediaFolder & { depth: number })[] = [];
+  const ids = new Set(folders.map((f) => f.id));
+  const walk = (parent: string | null, depth: number) => {
+    for (const f of folders.filter((x) => (x.parentId && ids.has(x.parentId) ? x.parentId : null) === parent)) {
+      out.push({ ...f, depth });
+      if (depth < 8) walk(f.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+
+function FolderOptions({ tree }: { tree: (MediaFolder & { depth: number })[] }) {
+  return <>{tree.map((f) => <option key={f.id} value={f.id}>{"\u00a0\u00a0".repeat(f.depth)}{f.depth ? "└ " : ""}{f.name}</option>)}</>;
+}
 
 export function MediaBrowser({ mode = "library", accept = "all", onSelect }: { mode?: "library" | "picker"; accept?: "image" | "all"; onSelect?: (m: MediaItem) => void }) {
   const [items, setItems] = useState<MediaItem[]>([]);
@@ -23,20 +43,26 @@ export function MediaBrowser({ mode = "library", accept = "all", onSelect }: { m
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [selected, setSelected] = useState<MediaItem | null>(null);
+  const [folders, setFolders] = useState<MediaFolder[]>([]);
+  const [folder, setFolder] = useState("all"); // all | none | folder id
+  const [, startFolder] = useTransition();
+  const tree = folderTree(folders);
+  const inFolder = folder !== "all" && folder !== "none" ? folder : null;
   const [uploading, setUploading] = useState(0);
   const [drag, setDrag] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await fetch(`/api/media?${new URLSearchParams({ q, kind, page: String(page) })}`);
+    const res = await fetch(`/api/media?${new URLSearchParams({ q, kind, page: String(page), folder })}`);
     const data = await res.json();
     if (res.ok) {
       setItems(data.items);
+      setFolders(data.folders ?? []);
       setPages(data.pages || 1);
     } else toast.error(data.error);
     setLoading(false);
-  }, [q, kind, page]);
+  }, [q, kind, page, folder]);
 
   useEffect(() => {
     const t = setTimeout(load, 250);
@@ -49,6 +75,7 @@ export function MediaBrowser({ mode = "library", accept = "all", onSelect }: { m
     for (const file of list) {
       const fd = new FormData();
       fd.append("file", file);
+      if (inFolder) fd.append("folderId", inFolder);
       const res = await fetch("/api/media", { method: "POST", body: fd });
       const data = await res.json();
       if (res.ok) {
@@ -81,6 +108,37 @@ export function MediaBrowser({ mode = "library", accept = "all", onSelect }: { m
               <option value="video">Video</option>
               <option value="audio">Audio</option>
             </Select>
+          )}
+          <Select value={folder} onChange={(e) => { setFolder(e.target.value); setPage(1); setSelected(null); }} className="w-48" aria-label="Folder">
+            <option value="all">Semua folder</option>
+            <option value="none">Tanpa folder</option>
+            <FolderOptions tree={tree} />
+          </Select>
+          <Button type="button" variant="outline" size="icon" title={inFolder ? "Folder baru di dalam folder ini" : "Folder baru"} aria-label="Folder baru" onClick={() => {
+            const name = prompt(inFolder ? "Nama sub-folder baru:" : "Nama folder baru:");
+            if (name?.trim()) startFolder(async () => {
+              const r = await createFolderAction(name, inFolder);
+              if (r.ok) { toast.success(r.message); setFolder(r.data!.id); } else toast.error(r.error);
+            });
+          }}><FolderPlus /></Button>
+          {inFolder && (
+            <>
+              <Button type="button" variant="outline" size="icon" title="Ganti nama folder" aria-label="Ganti nama folder" onClick={() => {
+                const cur = folders.find((f) => f.id === inFolder);
+                const name = prompt("Nama folder:", cur?.name);
+                if (name?.trim() && name !== cur?.name) startFolder(async () => {
+                  const r = await renameFolderAction(inFolder, name);
+                  if (r.ok) { toast.success(r.message); load(); } else toast.error(r.error);
+                });
+              }}><FolderPen /></Button>
+              <Button type="button" variant="outline" size="icon" title="Hapus folder" aria-label="Hapus folder" onClick={() => {
+                if (!confirm("Hapus folder ini? File di dalamnya tidak dihapus, hanya dipindah ke folder induk.")) return;
+                startFolder(async () => {
+                  const r = await deleteFolderAction(inFolder);
+                  if (r.ok) { toast.success(r.message); setFolder("all"); } else toast.error(r.error);
+                });
+              }}><FolderX /></Button>
+            </>
           )}
           <input ref={fileRef} type="file" multiple hidden accept={accept === "image" ? "image/*" : undefined} onChange={(e) => e.target.files && upload(e.target.files)} />
           <Button type="button" onClick={() => fileRef.current?.click()}>
@@ -131,6 +189,8 @@ export function MediaBrowser({ mode = "library", accept = "all", onSelect }: { m
         key={selected?.id ?? "none"}
         item={selected}
         mode={mode}
+        tree={tree}
+        onMoved={(m) => { setItems((prev) => (folder === "all" ? prev.map((x) => (x.id === m.id ? m : x)) : prev.filter((x) => x.id !== m.id))); setSelected(folder === "all" ? m : null); }}
         onSelect={onSelect}
         onSaved={(m) => { setItems((prev) => prev.map((x) => (x.id === m.id ? m : x))); setSelected(m); }}
         onDeleted={(id) => { setItems((prev) => prev.filter((x) => x.id !== id)); setSelected(null); }}
@@ -139,7 +199,7 @@ export function MediaBrowser({ mode = "library", accept = "all", onSelect }: { m
   );
 }
 
-function MediaDetails({ item, mode, onSelect, onSaved, onDeleted }: { item: MediaItem | null; mode: string; onSelect?: (m: MediaItem) => void; onSaved: (m: MediaItem) => void; onDeleted: (id: string) => void }) {
+function MediaDetails({ item, mode, tree, onSelect, onSaved, onDeleted, onMoved }: { item: MediaItem | null; mode: string; tree: (MediaFolder & { depth: number })[]; onSelect?: (m: MediaItem) => void; onSaved: (m: MediaItem) => void; onDeleted: (id: string) => void; onMoved: (m: MediaItem) => void }) {
   const [form, setForm] = useState({ filename: item?.filename ?? "", alt: item?.alt ?? "", title: item?.title ?? "", caption: item?.caption ?? "" });
   const [pending, start] = useTransition();
   const [copied, setCopied] = useState(false);
@@ -182,6 +242,18 @@ function MediaDetails({ item, mode, onSelect, onSaved, onDeleted }: { item: Medi
           {copied ? <Check /> : <Copy />}
         </Button>
       </div>
+      <Field label="Folder">
+        <Select value={item.folderId ?? ""} disabled={pending} onChange={(e) => {
+          const to = e.target.value || null;
+          start(async () => {
+            const r = await moveMediaAction([item.id], to);
+            if (r.ok) { toast.success(r.message); onMoved({ ...item, ...form, folderId: to }); } else toast.error(r.error);
+          });
+        }}>
+          <option value="">Tanpa folder</option>
+          <FolderOptions tree={tree} />
+        </Select>
+      </Field>
       <Field label="Nama file"><Input value={form.filename} onChange={(e) => setForm({ ...form, filename: e.target.value })} /></Field>
       {item.kind === "image" && <Field label="Alt text" hint="Deskripsi untuk aksesibilitas & SEO"><Input value={form.alt} onChange={(e) => setForm({ ...form, alt: e.target.value })} /></Field>}
       <Field label="Judul"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>

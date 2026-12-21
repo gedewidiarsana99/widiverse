@@ -189,6 +189,20 @@ export const siteMembers = pgTable(
 
 export type MediaVariant = { width: number; url: string };
 
+export const mediaFolders = pgTable(
+  "media_folders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id"),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("media_folders_site_idx").on(t.siteId, t.parentId)],
+);
+
 export const media = pgTable(
   "media",
   {
@@ -210,10 +224,11 @@ export const media = pgTable(
     title: text("title"),
     caption: text("caption"),
     variants: jsonb("variants").$type<MediaVariant[]>().default([]).notNull(),
+    folderId: uuid("folder_id").references(() => mediaFolders.id, { onDelete: "set null" }),
     ...timestamps,
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
-  (t) => [index("media_site_created_idx").on(t.siteId, t.createdAt), index("media_site_kind_idx").on(t.siteId, t.kind)],
+  (t) => [index("media_site_created_idx").on(t.siteId, t.createdAt), index("media_site_kind_idx").on(t.siteId, t.kind), index("media_site_folder_idx").on(t.siteId, t.folderId)],
 );
 
 /* ------------------------------------------------------------------ */
