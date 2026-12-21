@@ -131,6 +131,10 @@ export async function submitCommentAction(_: unknown, formData: FormData): Promi
         await notify({ siteId: site.id, to: { permission: "comments.moderate" }, exclude: commenterId ? [commenterId] : [], category: "comments", type: "comment.pending", title: `Komentar menunggu moderasi di “${post.title}”`, body: `${name || "Anonim"}: ${content.slice(0, 160)}`, url: "/admin/comments?status=pending" });
       });
     }
+    after(async () => {
+      const { dispatchWebhook } = await import("@/lib/webhooks");
+      await dispatchWebhook(site.id, "comment.created", { id: created.id, postId: post.id, postTitle: post.title, authorName: name || "Anonim", content, status });
+    });
     after(() => notifyNewComment(site.id, { postId: post.id, postTitle: post.title, postSlug: post.slug, postPublishedAt: post.publishedAt, authorId: post.authorId }, { id: created.id, name: name || "Anonim", content, status, commenterId }).catch((e) => console.error("[mail] notifikasi komentar gagal", e)));
   }
   return { ok: true, message: status === "approved" ? "Komentar diterbitkan. Terima kasih!" : "Komentar Anda menunggu moderasi." };

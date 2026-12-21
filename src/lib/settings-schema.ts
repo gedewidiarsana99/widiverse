@@ -131,6 +131,14 @@ export const settingsSchemas = {
     testMode: z.coerce.boolean().default(false),
     adsTxtExtra: z.string().max(5000).default(""),
   }),
+  api: z.object({
+    /** The read-only REST API at /api/v1. */
+    enabled: z.coerce.boolean().default(false),
+    /** Allow requests without an API key (published content only, like the website itself). */
+    allowAnonymous: z.coerce.boolean().default(false),
+    /** Origins allowed by CORS, one per line; "*" for any. Empty = no CORS headers. */
+    corsOrigins: z.string().max(2000).default(""),
+  }),
   code: z.object({
     head: z.string().max(20000).default(""),
     bodyEnd: z.string().max(20000).default(""),

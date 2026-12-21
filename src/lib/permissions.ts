@@ -27,6 +27,7 @@ export const PERMISSIONS = {
   "settings.manage": "Manage website settings",
   "users.manage": "Manage users and roles",
   "sites.manage": "Manage websites (multi-site)",
+  "api.manage": "Manage API keys and webhooks",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;

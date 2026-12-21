@@ -94,6 +94,8 @@ export async function submitContactAction(_: unknown, formData: FormData): Promi
       if (to) await emailSite(site.id, to, { id: row.id, name, email, subject, message }).catch((e) => console.error("[mail] email form kontak gagal", e));
       const { notify } = await import("@/modules/notifications/service");
       await notify({ siteId: site.id, to: { permission: "messages.manage" }, category: "messages", type: "contact.new", title: `Pesan baru dari ${name}`, body: subject || message.slice(0, 160), url: "/admin/messages" });
+      const { dispatchWebhook } = await import("@/lib/webhooks");
+      await dispatchWebhook(site.id, "contact.received", { id: row.id, name, email, subject: subject || null, message });
     });
   }
   revalidatePath("/admin/messages");

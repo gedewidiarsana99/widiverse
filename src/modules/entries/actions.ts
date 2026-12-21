@@ -1,6 +1,8 @@
 "use server";
 /** Server actions for custom content types (types.manage) and their entries (entries.manage). */
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { dispatchWebhook } from "@/lib/webhooks";
 import { and, count, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
@@ -122,6 +124,11 @@ export async function saveEntryAction(input: EntryInput): Promise<ActionResult<{
     else [{ id }] = await db.insert(entries).values({ ...row, siteId: ctx.site.id, typeId: type.id, authorId: ctx.user.id }).returning({ id: entries.id });
 
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: existing ? "entry.updated" : "entry.created", entityType: "entry", entityId: id, summary: `${existing ? "Memperbarui" : "Membuat"} ${type.singular} “${v.title}” (${status})` });
+    if (status === "published") {
+      const siteId = ctx.site.id;
+      const event = existing?.status === "published" ? "entry.updated" : "entry.published";
+      after(() => dispatchWebhook(siteId, event, { id, type: type.key, title: v.title, slug, fields: fieldValues }));
+    }
     revalidatePath(`/admin/entries/${type.key}`);
     revalidatePath("/", "layout");
     return { ok: true, data: { id: id!, slug }, message: status === "published" ? `${type.singular} diterbitkan` : status === "scheduled" ? `${type.singular} dijadwalkan` : "Tersimpan" };
@@ -140,6 +147,8 @@ export async function deleteEntriesAction(ids: string[]): Promise<ActionResult> 
       n += done.length;
     }
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "entry.deleted", entityType: "entry", summary: `Menghapus ${n} entri konten kustom` });
+    const siteId = ctx.site.id;
+    if (n) after(() => dispatchWebhook(siteId, "entry.deleted", { ids: list }));
     revalidatePath("/admin/entries", "layout");
     revalidatePath("/", "layout");
     return { ok: true, message: `${n} entri dihapus` };

@@ -5,6 +5,7 @@
  * enforces RBAC + tenant scoping.
  */
 import { revalidatePath } from "next/cache";
+import { dispatchWebhook } from "@/lib/webhooks";
 import { after } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { notify } from "@/modules/notifications/service";
@@ -150,6 +151,10 @@ export async function savePostAction(input: PostInput): Promise<ActionResult<{ i
     } else if (existing?.status === "pending" && (status === "published" || status === "scheduled") && authorId !== ctx.user.id) {
       after(() => notify({ siteId, to: { userIds: [authorId] }, category: "reviews", type: "post.approved", title: status === "published" ? `Artikel Anda diterbitkan: “${v.title}”` : `Artikel Anda dijadwalkan: “${v.title}”`, body: `Disetujui oleh ${ctx.user.name}.`, url: `/admin/posts/${id}` }));
     }
+    if (status === "published") {
+      const event = existing?.status === "published" ? "post.updated" : "post.published";
+      after(() => dispatchWebhook(siteId, event, { id, title: v.title, slug, status, publishedAt: publishedAt?.toISOString() ?? null }));
+    }
     revalidatePublic();
     revalidatePath("/admin/posts");
     return { ok: true, data: { id, slug, status }, message: status === "published" ? "Artikel diterbitkan" : status === "scheduled" ? "Artikel dijadwalkan" : status === "pending" && existing?.status !== "pending" ? "Dikirim untuk review" : "Tersimpan" };
@@ -184,6 +189,8 @@ export async function trashPostsAction(ids: string[]): Promise<ActionResult> {
       await db.update(posts).set({ status: "trash", deletedAt: new Date() }).where(eq(posts.id, id));
     }
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "post.trashed", entityType: "post", summary: `Memindahkan ${ids.length} artikel ke tempat sampah` });
+    const siteId = ctx.site.id;
+    after(() => dispatchWebhook(siteId, "post.deleted", { ids }));
     revalidatePublic();
     revalidatePath("/admin/posts");
     return { ok: true, message: `${ids.length} artikel dipindahkan ke tempat sampah` };

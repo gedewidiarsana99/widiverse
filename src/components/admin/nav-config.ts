@@ -41,6 +41,7 @@ export const ADMIN_NAV: NavGroup[] = [
     items: [
       { label: "Pengguna", href: "/admin/users", icon: "Users", permission: "users.manage" },
       { label: "Jenis Konten", href: "/admin/content-types", icon: "Shapes", permission: "types.manage" },
+      { label: "API & Webhook", href: "/admin/api", icon: "Webhook", permission: "api.manage" },
       { label: "SEO & Redirect", href: "/admin/seo", icon: "Search", permission: "seo.manage" },
       { label: "Pengaturan", href: "/admin/settings", icon: "Settings", permission: "settings.manage" },
       { label: "Backup & Restore", href: "/admin/backup", icon: "DatabaseBackup", permission: "settings.manage" },

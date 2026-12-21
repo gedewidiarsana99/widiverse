@@ -43,6 +43,13 @@
       "when": 1797834147018,
       "tag": "0005_custom_content_types",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797834430000,
+      "tag": "0006_api_keys_webhooks",
+      "breakpoints": true
     }
   ]
 }

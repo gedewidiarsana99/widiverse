@@ -1,5 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { dispatchWebhook } from "@/lib/webhooks";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { pages, postRevisions } from "@/db/schema";
@@ -46,6 +48,11 @@ export async function savePageAction(input: PageInput): Promise<ActionResult<{ i
     }
     await saveRevision({ siteId: ctx.site.id, entityType: "page", entityId: id, authorId: ctx.user.id, title: v.title, content });
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: existing ? "page.updated" : "page.created", entityType: "page", entityId: id, summary: `${existing ? "Memperbarui" : "Membuat"} halaman “${v.title}”` });
+    if (status === "published") {
+      const siteId = ctx.site.id;
+      const event = existing?.status === "published" ? "page.updated" : "page.published";
+      after(() => dispatchWebhook(siteId, event, { id, title: v.title, slug, status }));
+    }
     revalidatePath("/", "layout");
     return { ok: true, data: { id, slug, status }, message: "Halaman tersimpan" };
   } catch (e) {
@@ -78,6 +85,8 @@ export async function deletePagesAction(ids: string[], permanent = false): Promi
       await db.update(pages).set({ status: "trash", deletedAt: new Date() }).where(scoped);
     }
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: permanent ? "page.deleted" : "page.trashed", entityType: "page", summary: `${permanent ? "Menghapus" : "Membuang"} ${ids.length} halaman` });
+    const siteId = ctx.site.id;
+    if (!permanent) after(() => dispatchWebhook(siteId, "page.deleted", { ids }));
     revalidatePath("/", "layout");
     return { ok: true, message: permanent ? "Halaman dihapus permanen" : "Halaman dipindahkan ke tempat sampah" };
   } catch (e) {
