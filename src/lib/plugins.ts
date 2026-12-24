@@ -7,10 +7,11 @@
 import type { Settings } from "@/lib/settings-schema";
 import { slugify } from "@/lib/utils";
 
-export type PluginKey = "toc" | "share" | "externalLinks" | "readingProgress" | "copyCode" | "backToTop" | "imageLightbox";
+export type PluginKey = "toc" | "readAlso" | "share" | "externalLinks" | "readingProgress" | "copyCode" | "backToTop" | "imageLightbox";
 
 export const PLUGINS: { key: PluginKey; name: string; description: string; icon: string }[] = [
   { key: "toc", name: "Daftar isi", description: "Menampilkan daftar isi otomatis dari subjudul (H2/H3) di awal artikel panjang.", icon: "ListTree" },
+  { key: "readAlso", name: "Baca juga", description: "Daftar tautan di akhir artikel ke artikel lain dari kategori yang sama.", icon: "BookOpen" },
   { key: "share", name: "Tombol bagikan", description: "Tombol WhatsApp, Facebook, X, Telegram, LinkedIn, email, dan salin tautan di akhir artikel.", icon: "Share2" },
   { key: "externalLinks", name: "Tautan luar di tab baru", description: "Tautan ke situs lain dibuka di tab baru, dengan rel=\"noopener\" demi keamanan.", icon: "ExternalLink" },
   { key: "readingProgress", name: "Bilah progres baca", description: "Garis tipis di atas layar yang memanjang mengikuti posisi baca artikel.", icon: "Gauge" },
@@ -100,11 +101,34 @@ export function shareHtml(p: P, url: string, title: string) {
   return items.length ? `<aside class="cms-share" aria-label="${esc(p.shareLabel)}"><p class="cms-share__label">${esc(p.shareLabel)}</p><div class="cms-share__list">${items.join("")}</div></aside>` : "";
 }
 
+/** "Baca juga": plain links to other posts. Empty list → nothing. */
+export function readAlsoHtml(title: string, items: { title: string; url: string }[]) {
+  if (!items.length) return "";
+  return `<aside class="cms-readalso" aria-label="${esc(title)}"><p class="cms-readalso__label">${esc(title)}</p><ul>${items.map((i) => `<li><a href="${esc(i.url)}">${esc(i.title)}</a></li>`).join("")}</ul></aside>`;
+}
+
+/** Box at the start of an article that belongs to a series. */
+export function seriesHtml(s: { name: string; items: { id: string; title: string; url: string }[] } | null, currentId: string) {
+  if (!s || s.items.length < 2) return "";
+  const at = s.items.findIndex((i) => i.id === currentId);
+  if (at < 0) return "";
+  const list = s.items.map((i) => (i.id === currentId ? `<li aria-current="page"><strong>${esc(i.title)}</strong></li>` : `<li><a href="${esc(i.url)}">${esc(i.title)}</a></li>`)).join("");
+  return `<nav class="cms-series" aria-label="Seri artikel"><details><summary><span>Seri: ${esc(s.name)}</span> <small>Bagian ${at + 1} dari ${s.items.length}</small></summary><ol>${list}</ol></details></nav>`;
+}
+
+/** Questions and answers from accordions marked as FAQ (<details class="faq">). */
+export function extractFaq(html: string) {
+  return [...html.matchAll(/<details[^>]*\bclass="[^"]*\bfaq\b[^"]*"[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/gi)]
+    .map((m) => ({ question: decode(m[1]), answer: decode(m[2].replace(/<\/(p|li|h[1-6]|div)>/gi, "$& ")).replace(/\s+/g, " ") }))
+    .filter((f) => f.question && f.answer);
+}
+
 /** Applies the enabled content plugins to rendered HTML. */
-export function applyContentPlugins(html: string, p: P, opts: { kind: "post" | "page" | "entry"; url: string; title: string; siteUrl: string; themeHasToc?: boolean }) {
+export function applyContentPlugins(html: string, p: P, opts: { kind: "post" | "page" | "entry"; url: string; title: string; siteUrl: string; themeHasToc?: boolean; readAlso?: { title: string; url: string }[] }) {
   let out = html;
   if (p.toc && !opts.themeHasToc && (opts.kind !== "page" || p.tocOnPages)) out = insertToc(out, p.tocTitle, p.tocMinHeadings);
   if (p.externalLinks) out = externalLinksNewTab(out, opts.siteUrl);
+  if (p.readAlso && opts.readAlso) out += readAlsoHtml(p.readAlsoTitle, opts.readAlso);
   if (p.share && opts.kind !== "page") out += shareHtml(p, opts.url, opts.title);
   return out;
 }

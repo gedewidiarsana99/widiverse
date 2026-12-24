@@ -4,6 +4,7 @@ export const NOTIFY_CATEGORIES = {
   reviews: { label: "Review artikel", hint: "Artikel dikirim untuk direview, atau artikel Anda diterbitkan", emailDefault: true },
   messages: { label: "Pesan form kontak", hint: "Pesan baru dari pengunjung", emailDefault: false },
   comments: { label: "Komentar menunggu moderasi", hint: "Email ke penulis artikel diatur terpisah di Pengaturan → Komentar", emailDefault: false },
+  system: { label: "Masalah sistem", hint: "Misalnya backup otomatis yang gagal", emailDefault: true },
 } as const;
 
 export type NotifyCategory = keyof typeof NOTIFY_CATEGORIES;

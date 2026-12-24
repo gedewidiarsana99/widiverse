@@ -17,7 +17,7 @@
 import "server-only";
 import path from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { strToU8, strFromU8, unzipSync, zipSync, type Zippable } from "fflate";
 import bcrypt from "bcryptjs";
 import { and, eq, getTableColumns, inArray, or, sql } from "drizzle-orm";
@@ -25,7 +25,7 @@ import type { PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/db";
 import {
-  categories, comments, contentTypes, entries, media, reusableBlocks, subscribers, mediaFolders, menuItems, menus, pages, postAuthors, postCategories, postRevisions, posts, postTags, redirects, roles,
+  categories, comments, contentTypes, entries, media, reusableBlocks, subscribers, mediaFolders, menuItems, menus, pages, postAuthors, postCategories, postRevisions, posts, postTags, redirects, roles, series,
   siteMembers, sites, siteSettings, siteStatsDaily, tags, themes, themeSettings, users, widgets,
 } from "@/db/schema";
 import { storage, storageKeyFromUrl, storageUrlPrefixes } from "@/lib/storage";
@@ -37,7 +37,7 @@ const MAX_UNZIPPED_BYTES = 2 * 1024 ** 3;
 const MAX_ENTRIES = 100_000;
 
 const TABLES = {
-  mediaFolders, media, categories, tags, posts, pages, postRevisions, postCategories, postTags, postAuthors, comments, contentTypes, entries, reusableBlocks, subscribers,
+  series, mediaFolders, media, categories, tags, posts, pages, postRevisions, postCategories, postTags, postAuthors, comments, contentTypes, entries, reusableBlocks, subscribers,
   menus, menuItems, widgets, themeSettings, siteSettings, redirects, siteStatsDaily,
 } as const;
 type TableName = keyof typeof TABLES;
@@ -66,8 +66,8 @@ async function collect(siteId: string): Promise<BackupData> {
   const [site] = await db.select().from(sites).where(eq(sites.id, siteId));
   if (!site) throw new BackupError("Situs tidak ditemukan.");
   const by = <T extends PgTable & { siteId: unknown }>(t: T) => db.select().from(t as PgTable).where(eq((t as unknown as { siteId: typeof posts.siteId }).siteId, siteId)) as Promise<Row[]>;
-  const [subRows, blockRows, typeRows, entryRows, folderRows, mediaRows, cats, tagRows, postRows, pageRows, revs, comms, menuRows, widgetRows, themeRows, settingRows, redirectRows, stats] = await Promise.all([
-    by(subscribers), by(reusableBlocks), by(contentTypes), by(entries), by(mediaFolders), by(media), by(categories), by(tags), by(posts), by(pages), by(postRevisions), by(comments), by(menus), by(widgets), by(themeSettings), by(siteSettings), by(redirects), by(siteStatsDaily),
+  const [seriesRows, subRows, blockRows, typeRows, entryRows, folderRows, mediaRows, cats, tagRows, postRows, pageRows, revs, comms, menuRows, widgetRows, themeRows, settingRows, redirectRows, stats] = await Promise.all([
+    by(series), by(subscribers), by(reusableBlocks), by(contentTypes), by(entries), by(mediaFolders), by(media), by(categories), by(tags), by(posts), by(pages), by(postRevisions), by(comments), by(menus), by(widgets), by(themeSettings), by(siteSettings), by(redirects), by(siteStatsDaily),
   ]);
   const [pc, pt, items, pa] = await Promise.all([
     db.select({ postId: postCategories.postId, categoryId: postCategories.categoryId }).from(postCategories).innerJoin(posts, eq(posts.id, postCategories.postId)).where(eq(posts.siteId, siteId)),
@@ -99,7 +99,7 @@ async function collect(siteId: string): Promise<BackupData> {
   return {
     site: { name: site.name, description: site.description, themeKey: site.themeKey },
     authors: authorRows.map((u) => ({ ...u, roleKey: roleOf.get(u.id) ?? null })),
-    subscribers: subRows, reusableBlocks: blockRows, contentTypes: typeRows, entries: entryRows, mediaFolders: folderRows, media: mediaRows, categories: cats, tags: tagRows, posts: postRows, pages: pageRows, postRevisions: revs,
+    series: seriesRows, subscribers: subRows, reusableBlocks: blockRows, contentTypes: typeRows, entries: entryRows, mediaFolders: folderRows, media: mediaRows, categories: cats, tags: tagRows, posts: postRows, pages: pageRows, postRevisions: revs,
     postCategories: pc, postTags: pt, postAuthors: pa, comments: comms, menus: menuRows, menuItems: items, widgets: widgetRows,
     themeSettings: themeRows, siteSettings: settingRows, redirects: redirectRows, siteStatsDaily: stats,
   };
@@ -119,18 +119,28 @@ function referencedFiles(json: string): { key: string; url: string }[] {
   return [...found].map(([key, url]) => ({ key, url }));
 }
 
-export async function createBackup(siteId: string, opts: { includeMedia?: boolean } = {}) {
-  const includeMedia = opts.includeMedia ?? true;
+export async function createBackup(siteId: string, opts: { includeMedia?: boolean; /** Leave all media out when it would exceed this. */ maxMediaBytes?: number } = {}) {
+  let includeMedia = opts.includeMedia ?? true;
+  let mediaSkipped = false;
+  let mediaBytes = 0;
   const data = await collect(siteId);
   const [site] = await db.select({ id: sites.id, name: sites.name, slug: sites.slug }).from(sites).where(eq(sites.id, siteId));
   const dataJson = JSON.stringify(data);
   const zip: Zippable = {};
-  const files: BackupManifest["files"] = [];
+  let files: BackupManifest["files"] = [];
   const missingFiles: string[] = [];
   if (includeMedia) {
     for (const f of referencedFiles(dataJson)) {
       const body = await storage().get(f.key);
       if (!body) { missingFiles.push(f.key); continue; }
+      mediaBytes += body.length;
+      if (opts.maxMediaBytes && mediaBytes > opts.maxMediaBytes) {
+        for (const k of Object.keys(zip)) delete zip[k];
+        files = [];
+        includeMedia = false;
+        mediaSkipped = true;
+        break;
+      }
       zip[`files/${f.key}`] = [body, { level: 0 }]; // images are already compressed
       files.push(f);
     }
@@ -141,11 +151,11 @@ export async function createBackup(siteId: string, opts: { includeMedia?: boolea
   zip["data.json"] = [strToU8(dataJson), { level: 6 }];
   const bytes = zipSync(zip);
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "").replace(/^(\d{8})/, "$1-");
-  return { bytes, manifest, filename: `backup-${site.slug}-${stamp}.zip` };
+  return { bytes, manifest, mediaSkipped, filename: `backup-${site.slug}-${stamp}.zip` };
 }
 
 /* ------------------------------------------------------------------ */
-/* Server-side copies (automatic safety backup before a restore)       */
+/* Server-side copies (scheduled backups, safety copy before a restore) */
 /* ------------------------------------------------------------------ */
 
 const backupDir = (siteId: string) => path.resolve(/* turbopackIgnore: true */ process.cwd(), process.env.BACKUP_DIR ?? "./storage/backups", siteId);
@@ -154,7 +164,32 @@ const SAVED_NAME = /^[a-z0-9-]+\.zip$/;
 export async function saveBackupCopy(siteId: string, filename: string, bytes: Uint8Array) {
   const dir = backupDir(siteId);
   await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, filename), bytes);
+  // Written under another name first, so a full disk never leaves a broken .zip behind.
+  const tmp = path.join(dir, `${filename}.tmp`);
+  try {
+    await writeFile(tmp, bytes, { mode: 0o600 });
+    await rename(tmp, path.join(dir, filename));
+  } catch (e) {
+    await unlink(tmp).catch(() => undefined);
+    throw e;
+  }
+}
+
+/** Last automatic backup attempt (src/modules/backup/auto.ts). */
+export type AutoBackupStatus = { startedAt: string; finishedAt: string | null; lastSlot: number | null; lastOkAt: string | null; error: string | null; warnings: string[] };
+const statusFile = (siteId: string) => path.join(backupDir(siteId), "auto-status.json");
+
+export async function readBackupStatus(siteId: string): Promise<AutoBackupStatus | null> {
+  try {
+    return JSON.parse(await readFile(statusFile(siteId), "utf8")) as AutoBackupStatus;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeBackupStatus(siteId: string, status: AutoBackupStatus) {
+  await mkdir(backupDir(siteId), { recursive: true });
+  await writeFile(statusFile(siteId), JSON.stringify(status));
 }
 
 export async function listSavedBackups(siteId: string) {
@@ -304,7 +339,7 @@ export async function restoreBackup(ctx: Ctx, bytes: Uint8Array, opts: { safetyB
 
   // 4. New IDs for every row that has one.
   const idMap = new Map<string, string>();
-  for (const t of ["subscribers", "reusableBlocks", "contentTypes", "entries", "mediaFolders", "media", "categories", "tags", "posts", "pages", "postRevisions", "comments", "menus", "menuItems", "widgets", "redirects"] as const)
+  for (const t of ["series", "subscribers", "reusableBlocks", "contentTypes", "entries", "mediaFolders", "media", "categories", "tags", "posts", "pages", "postRevisions", "comments", "menus", "menuItems", "widgets", "redirects"] as const)
     for (const r of data[t]) if (typeof r.id === "string") idMap.set(r.id, randomUUID());
   const ref = (id: unknown) => (typeof id === "string" ? idMap.get(id) ?? null : null);
 
@@ -322,11 +357,12 @@ export async function restoreBackup(ctx: Ctx, bytes: Uint8Array, opts: { safetyB
 
   const me = ctx.user.id;
   const mapped: Partial<Record<TableName, Row[]>> = {
+    series: data.series.map((r) => clean(series, r, { id: ref(r.id), siteId })),
     mediaFolders: data.mediaFolders.map((r) => clean(mediaFolders, r, { id: ref(r.id), siteId, parentId: ref(r.parentId) })),
     media: data.media.map((r) => clean(media, r, { id: ref(r.id), siteId, uploaderId: userRef(r.uploaderId, null), folderId: ref(r.folderId) })),
     categories: data.categories.map((r) => clean(categories, r, { id: ref(r.id), siteId, parentId: ref(r.parentId), imageId: ref(r.imageId) })),
     tags: data.tags.map((r) => clean(tags, r, { id: ref(r.id), siteId })),
-    posts: data.posts.map((r) => clean(posts, r, { id: ref(r.id), siteId, authorId: userRef(r.authorId, me), assigneeId: userRef(r.assigneeId, null), featuredImageId: ref(r.featuredImageId) })),
+    posts: data.posts.map((r) => clean(posts, r, { id: ref(r.id), siteId, authorId: userRef(r.authorId, me), assigneeId: userRef(r.assigneeId, null), featuredImageId: ref(r.featuredImageId), seriesId: ref(r.seriesId) })),
     pages: data.pages.map((r) => clean(pages, r, { id: ref(r.id), siteId, authorId: userRef(r.authorId, me), parentId: ref(r.parentId), featuredImageId: ref(r.featuredImageId) })),
     postRevisions: data.postRevisions.filter((r) => ref(r.entityId)).map((r) => clean(postRevisions, r, { id: ref(r.id), siteId, entityId: ref(r.entityId), authorId: userRef(r.authorId, null) })),
     postCategories: data.postCategories.filter((r) => ref(r.postId) && ref(r.categoryId)).map((r) => ({ postId: ref(r.postId), categoryId: ref(r.categoryId) })),
@@ -367,6 +403,7 @@ export async function restoreBackup(ctx: Ctx, bytes: Uint8Array, opts: { safetyB
     await tx.delete(comments).where(eq(comments.siteId, siteId));
     await tx.delete(postRevisions).where(eq(postRevisions.siteId, siteId));
     await tx.delete(posts).where(eq(posts.siteId, siteId)); // cascades post_categories / post_tags
+    await tx.delete(series).where(eq(series.siteId, siteId));
     await tx.delete(pages).where(eq(pages.siteId, siteId));
     await tx.delete(categories).where(eq(categories.siteId, siteId));
     await tx.delete(tags).where(eq(tags.siteId, siteId));
@@ -381,7 +418,7 @@ export async function restoreBackup(ctx: Ctx, bytes: Uint8Array, opts: { safetyB
     await tx.delete(subscribers).where(eq(subscribers.siteId, siteId)); // cascades campaign deliveries
     await tx.delete(media).where(eq(media.siteId, siteId));
     await tx.delete(mediaFolders).where(eq(mediaFolders.siteId, siteId));
-    const order: TableName[] = ["mediaFolders", "media", "categories", "tags", "posts", "pages", "postRevisions", "postCategories", "postTags", "postAuthors", "comments", "menus", "menuItems", "widgets", "themeSettings", "siteSettings", "redirects", "siteStatsDaily", "contentTypes", "entries", "reusableBlocks", "subscribers"];
+    const order: TableName[] = ["series", "mediaFolders", "media", "categories", "tags", "posts", "pages", "postRevisions", "postCategories", "postTags", "postAuthors", "comments", "menus", "menuItems", "widgets", "themeSettings", "siteSettings", "redirects", "siteStatsDaily", "contentTypes", "entries", "reusableBlocks", "subscribers"];
     for (const t of order) {
       const list = mapped[t] ?? [];
       for (let i = 0; i < list.length; i += 200) await tx.insert(TABLES[t]).values(list.slice(i, i + 200) as never);

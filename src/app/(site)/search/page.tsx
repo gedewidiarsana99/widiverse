@@ -22,8 +22,9 @@ export default async function SearchPage({ searchParams }: Props) {
   const page = Math.max(1, Number(sp.page ?? 1) || 1);
   const ctx = await getSiteContext(site);
   const list = q ? await listPublishedPosts({ siteId: site.id, q, page }) : { posts: [], totalPages: 1, total: 0 };
+  const corrected = "corrected" in list && list.corrected ? ` · menampilkan hasil untuk “${list.corrected}”` : "";
   return getThemeModule(ctx.codeTheme).Listing({
-    site: ctx, total: list.total, kind: "search", heading: q ? `Hasil untuk “${q}”` : "Cari artikel", description: q ? `${list.total} artikel ditemukan` : null,
+    site: ctx, total: list.total, kind: "search", heading: q ? `Hasil untuk “${q}”` : "Cari artikel", description: q ? `${list.total} artikel ditemukan${corrected}` : null,
     posts: list.posts, page, totalPages: list.totalPages, basePath: "/search", query: q, breadcrumbs: [{ label: "Beranda", href: "/" }, { label: "Pencarian" }],
   });
 }

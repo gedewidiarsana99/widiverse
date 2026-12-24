@@ -29,10 +29,10 @@ Schema ada di `src/db/schema.ts` dan migrasinya di `drizzle/`. Tabel utamanya:
 | --- | --- |
 | Tenant | `sites`, `site_domains`, `site_members` |
 | Auth/RBAC | `users`, `roles`, `permissions`, `role_permissions` |
-| Konten | `posts`, `pages`, `post_revisions`, `categories`, `tags`, `post_categories`, `post_tags`, `comments` |
+| Konten | `posts`, `pages`, `post_revisions`, `categories`, `tags`, `post_categories`, `post_tags`, `series`, `comments` |
 | Media | `media` (kolom `variants` JSON berisi ukuran responsif) |
 | Tampilan | `themes`, `theme_settings`, `menus`, `menu_items`, `widgets` |
-| Sistem | `site_settings` (JSON per grup), `redirects`, `site_stats_daily`, `activity_logs` |
+| Sistem | `site_settings` (JSON per grup), `redirects`, `broken_links`, `link_scans`, `site_stats_daily`, `activity_logs` |
 
 Driver DB dipilih dari `DATABASE_URL`: `postgres://…` memakai node-postgres (pool), sedangkan `pglite:./path` memakai PGlite embedded. PGlite hanya mendukung satu proses.
 
@@ -111,6 +111,7 @@ Aturan tambahannya:
 - Halaman **Plugin** menyalakan atau mematikan fitur tambahan per situs (grup pengaturan `plugins`). Plugin ditulis di kode; tidak ada unggahan plugin.
 - Plugin konten (`src/lib/plugins.ts`, dipanggil `applyContentPlugins` di `render.tsx`):
   - **Daftar isi**: dibuat dari H2/H3 bila jumlahnya mencapai batas minimum. Dilewati di tema Tekno, yang punya daftar isi sendiri.
+  - **Baca juga**: tautan di akhir artikel ke artikel terbaru yang **berkategori sama** (`getReadAlso`) dan berbahasa sama. Judul dan jumlahnya bisa diatur. Kategori induk dan anak dianggap berbeda. Artikel yang sudah tampil di sini tidak diulang di "Artikel terkait".
   - **Tombol bagikan**: jaringan bisa dipilih.
   - **Tautan luar di tab baru**: menambahkan `rel="noopener noreferrer"`.
 - Plugin di browser (`src/components/site/site-plugins.tsx`): bilah progres baca, tombol "Salin" di blok kode, tombol ke atas, dan zoom gambar.
@@ -151,8 +152,17 @@ Aturan tambahannya:
 - Admin: jumlah pelanggan, daftar, hapus, impor, ekspor CSV (`/api/newsletter/export`), tulis kampanye atau mulai dari artikel, serta kirim uji ke diri sendiri.
 - Pelanggan ikut backup; kampanye tidak.
 
+### Seri artikel
+- Tabel `series`, ditambah `posts.series_id` dan `posts.series_part`. Penulis memilih atau mengetik nama seri di panel **Seri** editor; seri dibuat saat dipakai dan dihapus ketika tidak ada lagi artikel di dalamnya.
+- Kotak "Seri: … Bagian x dari y" tampil di awal artikel bila seri punya minimal dua artikel terbit (`seriesHtml` di `src/lib/plugins.ts`).
+
+### Pencarian
+- `searchPublishedPosts` di `src/modules/public/queries.ts`, dipakai `/search`, `/api/search`, dan API publik. Setiap kata harus cocok; urutannya menurut relevansi: judul, lalu tag/kategori, ringkasan, dan isi (tanpa tag HTML).
+- Bila tidak ada hasil, kata dikoreksi ke kata terdekat dari judul, tag, dan kategori (`src/lib/search.ts`: 1 huruf salah untuk kata 4–7 huruf, 2 untuk 8 huruf ke atas). Setelah itu dicari artikel yang memuat salah satu kata.
+- Tidak memerlukan ekstensi Postgres, jadi berjalan di shared hosting.
+
 ### Editor (Tiptap)
-`src/components/editor/` memakai StarterKit v3 (heading 1–6, mark, list, quote, code, link, underline), node custom `figure` (gambar dengan caption), YouTube, tabel, dan placeholder. Editor juga punya mode sumber HTML, impor Markdown (`tiptap-markdown`), penghitung kata, dan autosave dengan debounce.
+`src/components/editor/` memakai StarterKit v3 (heading 1–6, mark, list, quote, code, link, underline), node custom `figure` (gambar dengan caption) dan `callout`, stabilo, pangkat/indeks, perataan teks, akordeon (`<details>`), YouTube, tabel, dan placeholder. Editor juga punya mode sumber HTML, impor Markdown (`tiptap-markdown`), penghitung kata, dan autosave dengan debounce.
 
 ## 6. Media
 
@@ -196,6 +206,13 @@ Menu **Sistem → Backup & Restore** (hanya administrator dan super admin). Kode
   3. Penulis dicocokkan lewat email atau username. Yang belum ada dibuat sebagai akun yang belum bisa login, dengan role yang tidak melebihi role admin yang melakukan restore dan tidak pernah super admin.
   4. Seluruh isi situs diganti dalam **satu transaksi**, dengan semua ID dibuat ulang. Jadi backup bisa dipulihkan ke situs yang sama, situs lain, atau server lain. Kalau gagal, data lama tidak berubah.
   5. File media lama yang tidak ada di backup dihapus.
+- **Backup otomatis** (`src/modules/backup/auto.ts`, kartu di halaman yang sama, grup pengaturan `backup`), dijalankan oleh cron:
+  - Bawaannya aktif: setiap hari jam 02.00 zona waktu situs, menyimpan 7 backup terbaru. Backup pertama dibuat begitu cron berjalan.
+  - Hasilnya `BACKUP_DIR/<siteId>/terjadwal-*.zip`. Hanya file berawalan ini yang dipangkas; salinan sebelum restore tidak.
+  - Media dilewati kalau totalnya lebih dari 150 MB, karena arsip dibuat di memori.
+  - Percobaan terakhir dicatat di `auto-status.json`, jadi jadwal bertahan setelah restart. Kalau gagal, dicoba lagi paling cepat satu jam kemudian. Percobaan yang terputus (proses dimatikan hosting) diulang tanpa media.
+  - Salinan email (opsional) selalu data saja dan dilewati kalau lebih dari 14 MB. Hanya role level 80 ke atas yang bisa mengubah pengaturan ini.
+  - Kegagalan pertama dikirim sebagai notifikasi kategori "Masalah sistem".
 - **Batas:** arsip diproses di memori dan maksimal 2 GB setelah diekstrak. Route `/api/backup/*` dikecualikan dari proxy supaya upload tidak terpotong batas buffer proxy 10 MB. Di Vercel, upload dibatasi sekitar 4,5 MB, jadi gunakan backup "data saja" atau lakukan restore di VPS.
 
 ### Email & reset kata sandi
@@ -229,7 +246,10 @@ Kartu **Import dari Blogger** di halaman Backup & Restore. Kode ada di `src/modu
 ## 7. SEO
 
 - `src/modules/seo/metadata.ts` menghasilkan `Metadata` Next.js: title template, description, canonical, Open Graph, Twitter card, dan robots (noindex/nofollow per konten maupun global). Verifikasi Search Console juga ditangani di sini.
-- JSON-LD yang dihasilkan: `BlogPosting` + `BreadcrumbList` di artikel, dan `WebSite` + `SearchAction` di beranda.
+- JSON-LD yang dihasilkan: `BlogPosting` + `BreadcrumbList` di artikel, dan `WebSite` + `SearchAction` di beranda. Akordeon tanya jawab (`<details class="faq">`) menghasilkan `FAQPage`.
+- **Pemeriksa tautan rusak** (`src/modules/links/service.ts`, kartu di SEO & Redirect): memeriksa tautan dan gambar di artikel/halaman terbit, seminggu sekali lewat cron atau manual.
+  - Tautan internal dicek ke database dan penyimpanan. Tautan luar diminta dengan HEAD lalu GET, 5 sekaligus, batas waktu 10 detik, maksimal 2.000 tautan per situs.
+  - Alamat jaringan internal ditolak, termasuk lewat pengalihan. Jawaban 401/403/429 tidak dianggap rusak karena biasanya menolak bot.
 - `/sitemap.xml`, `/robots.txt`, dan `/feed.xml` (RSS 2.0) dibuat per situs.
 - **Redirect manager:** redirect 301 dikirim sebagai HTTP **308** dan 302 sebagai **307** (perilaku `permanentRedirect`/`redirect` di Next.js). Mesin pencari memperlakukannya setara. Redirect dicek hanya ketika route publik tidak menemukan konten, jadi tidak membebani request lain.
 - Saran internal link (`internal-links.ts`) mencari artikel lain yang judulnya relevan untuk ditautkan.
@@ -319,6 +339,10 @@ Popup dan menu mobile dirender lewat portal ke `<body>`, karena `backdrop-filter
   - JSON-LD di-escape.
   - Custom HTML/JS hanya bisa diisi peran tertinggi.
 - Header keamanan diatur di `next.config.ts`: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, dan `Permissions-Policy`.
+- **Content-Security-Policy** (`src/lib/csp.ts`, dipasang oleh `src/proxy.ts`):
+  - Admin dan login: script hanya dari situs sendiri, dan data hanya bisa dikirim ke situs sendiri.
+  - Situs publik: script HTTPS mana pun diizinkan, karena pemilik bisa memasang Analytics, AdSense, Turnstile, atau kode sendiri. Plugin, pembajakan `<base>`, dan pemasangan situs di frame milik situs lain tetap diblokir.
+  - Script inline masih diizinkan, jadi CSP ini bukan pengganti sanitasi. `CSP=off` di environment mematikannya.
 - Rahasia hanya dibaca dari environment variable.
 
 ### Alamat admin kustom
@@ -375,6 +399,8 @@ Fitur ini menyamarkan alamat, bukan pengganti keamanan. Password kuat dan batas 
 - **Cron** (`GET|POST /api/cron`, `src/modules/cron/service.ts`), dipanggil setiap 5 menit dari cron hosting. Perintah lengkap beserta tokennya ada di **Pengaturan → Tugas terjadwal**. Tokennya `CRON_SECRET`, atau, jika kosong, diturunkan dari `AUTH_SECRET`.
   - Artikel/halaman terjadwal yang waktunya lewat diubah menjadi `published`, lalu webhook, newsletter otomatis, catatan aktivitas, dan pengosongan cache dijalankan.
   - Kampanye newsletter yang macet di status "mengirim" dilanjutkan.
+  - Backup otomatis yang sudah jatuh tempo dibuat (lihat Backup & Restore).
+  - Pemeriksaan tautan mingguan dijalankan (lihat SEO).
   - Jalannya tidak tumpang tindih, dan hasil terakhir ditampilkan di halaman Pengaturan.
 - Rate limiter dan cache saat ini berjalan in-memory per proses. Untuk menjalankan beberapa instance, ganti `src/lib/rate-limit.ts` dengan Redis (service-nya sudah disiapkan dalam bentuk komentar di `docker-compose.yml`).
 

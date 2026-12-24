@@ -37,14 +37,14 @@ export default async function SettingsPage() {
         <CardContent className="space-y-3 text-sm">
           <p className="text-muted-foreground">
             Jalankan perintah ini setiap 5 menit dari cron hosting (cPanel → <b>Cron Jobs</b>, pilih &ldquo;Once Per Five Minutes&rdquo;). Tugasnya:
-            menerbitkan artikel/halaman terjadwal beserta webhook dan newsletter-nya, mengosongkan cache situs, dan meneruskan newsletter yang terhenti.
+            menerbitkan artikel/halaman terjadwal beserta webhook dan newsletter-nya, mengosongkan cache situs, meneruskan newsletter yang terhenti, dan membuat backup otomatis.
           </p>
           <CopyCommand command={`curl -fsS "${base}/api/cron?token=${cronToken()}" > /dev/null 2>&1`} />
           <p className="text-xs text-muted-foreground">
             {last
-              ? `Terakhir berjalan ${fmt.format(new Date(last.at))}: ${last.publishedPosts} artikel dan ${last.publishedPages} halaman diterbitkan, ${last.resumedCampaigns} newsletter dilanjutkan.`
+              ? `Terakhir berjalan ${fmt.format(new Date(last.at))}: ${last.publishedPosts} artikel dan ${last.publishedPages} halaman diterbitkan, ${last.resumedCampaigns} newsletter dilanjutkan, ${last.startedBackups} backup dimulai.`
               : "Belum berjalan sejak server terakhir dinyalakan."}{" "}
-            Jaga token ini seperti kata sandi. Tanpa cron, artikel terjadwal tetap tampil tepat waktu, tetapi webhook dan newsletter-nya tidak terkirim.
+            Jaga token ini seperti kata sandi. Tanpa cron, artikel terjadwal tetap tampil tepat waktu, tetapi webhook dan newsletter-nya tidak terkirim, dan backup otomatis tidak berjalan.
           </p>
         </CardContent>
       </Card>

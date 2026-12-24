@@ -29,6 +29,9 @@ export const postInputSchema = z.object({
   authorId: z.uuid().optional(),
   assigneeId: z.uuid().nullable().optional(),
   coAuthorIds: z.array(z.uuid()).max(10).optional(),
+  /** Series name, created when new; "" = not in a series; undefined = unchanged. */
+  seriesName: z.string().trim().max(120).optional(),
+  seriesPart: z.coerce.number().int().min(1, "Minimal 1").max(999).optional(),
   language: z.string().max(10).nullable().optional(),
   /** Id of a post this one translates; null = unlink; undefined = unchanged. */
   translationOf: z.uuid().nullable().optional(),

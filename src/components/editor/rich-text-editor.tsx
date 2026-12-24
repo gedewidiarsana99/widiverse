@@ -9,7 +9,7 @@ import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import {
   Bold, Code, Code2, Columns3, FileCode2, Heading, ImagePlus, Italic, Link2, List, ListOrdered, Minus, Quote, Redo2,
   Rows3, Strikethrough, Table as TableIcon, Trash2, Underline as UnderlineIcon, Undo2, Video as Youtube, FileDown, Captions, Unlink,
-  MessageSquareWarning, Blocks,
+  MessageSquareWarning, Blocks, Highlighter, Subscript as SubIcon, Superscript as SupIcon, AlignLeft, AlignCenter, AlignRight, AlignJustify, ListCollapse,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -38,6 +38,13 @@ function ToolButton({ active, disabled, onClick, title, children }: { active?: b
     </button>
   );
 }
+
+const ALIGNMENTS = [
+  { value: "left", label: "Rata kiri", icon: AlignLeft },
+  { value: "center", label: "Rata tengah", icon: AlignCenter },
+  { value: "right", label: "Rata kanan", icon: AlignRight },
+  { value: "justify", label: "Rata kanan-kiri", icon: AlignJustify },
+];
 
 const Sep = () => <span className="mx-1 h-5 w-px bg-border" />;
 
@@ -85,6 +92,8 @@ export function RichTextEditor({ value, onChange, placeholder }: Props) {
 
   const headingLevel = ([1, 2, 3, 4, 5, 6] as const).find((l) => editor.isActive("heading", { level: l }));
 
+  const AlignIcon = ALIGNMENTS.find((a) => editor.isActive({ textAlign: a.value }))?.icon ?? AlignLeft;
+
   return (
     <div className="rounded-xl border bg-background">
       <div className="sticky top-14 z-10 flex flex-wrap items-center gap-0.5 rounded-t-xl border-b bg-background/95 px-2 py-1.5 backdrop-blur">
@@ -110,6 +119,19 @@ export function RichTextEditor({ value, onChange, placeholder }: Props) {
           <ToolButton title="Garis bawah (Ctrl+U)" active={editor.isActive("underline")} onClick={() => editor.chain().focus().toggleUnderline().run()}><UnderlineIcon /></ToolButton>
           <ToolButton title="Coret" active={editor.isActive("strike")} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough /></ToolButton>
           <ToolButton title="Kode inline" active={editor.isActive("code")} onClick={() => editor.chain().focus().toggleCode().run()}><Code /></ToolButton>
+          <ToolButton title="Stabilo" active={editor.isActive("highlight")} onClick={() => editor.chain().focus().toggleHighlight().run()}><Highlighter /></ToolButton>
+          <ToolButton title="Pangkat (x²)" active={editor.isActive("superscript")} onClick={() => editor.chain().focus().unsetSubscript().toggleSuperscript().run()}><SupIcon /></ToolButton>
+          <ToolButton title="Indeks (H₂O)" active={editor.isActive("subscript")} onClick={() => editor.chain().focus().unsetSuperscript().toggleSubscript().run()}><SubIcon /></ToolButton>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" title="Perataan teks" aria-label="Perataan teks" disabled={sourceMode} className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-40"><AlignIcon className="size-4" /></button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {ALIGNMENTS.map((a) => (
+                <DropdownMenuItem key={a.value} onSelect={() => (a.value === "left" ? editor.chain().focus().unsetTextAlign() : editor.chain().focus().setTextAlign(a.value)).run()}><a.icon /> {a.label}</DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Sep />
           <ToolButton title="Daftar poin" active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}><List /></ToolButton>
           <ToolButton title="Daftar bernomor" active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListOrdered /></ToolButton>
@@ -125,6 +147,16 @@ export function RichTextEditor({ value, onChange, placeholder }: Props) {
                 </DropdownMenuItem>
               ))}
               {editor.isActive("callout") && <DropdownMenuItem onSelect={() => editor.chain().focus().unsetCallout().run()}>Hapus kotak</DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" title="Akordeon / FAQ" aria-label="Akordeon / FAQ" disabled={sourceMode} className={cn("flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-40", editor.isActive("details") && "bg-muted text-foreground")}><ListCollapse className="size-4" /></button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem disabled={editor.isActive("details")} onSelect={() => editor.chain().focus().insertAccordion(false).run()}>Akordeon (buka-tutup)</DropdownMenuItem>
+              <DropdownMenuItem disabled={editor.isActive("details")} onSelect={() => editor.chain().focus().insertAccordion(true).run()}>Tanya jawab (FAQ)</DropdownMenuItem>
+              {editor.isActive("details") && <DropdownMenuItem onSelect={() => editor.chain().focus().unsetDetails().run()}>Hapus akordeon</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
           <ToolButton title="Blok kode" active={editor.isActive("codeBlock")} onClick={() => editor.chain().focus().toggleCodeBlock().run()}><Code2 /></ToolButton>

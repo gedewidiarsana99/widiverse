@@ -2,7 +2,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, media, pages, postAuthors, postCategories, postRevisions, postTags, posts, tags, users, siteMembers, roles } from "@/db/schema";
+import { categories, media, pages, postAuthors, postCategories, postRevisions, postTags, posts, series, tags, users, siteMembers, roles } from "@/db/schema";
 
 export type PostListFilter = {
   siteId: string; status?: string; q?: string; categoryId?: string; authorId?: string; page?: number; perPage?: number;
@@ -120,6 +120,15 @@ export async function listCategoriesTree(siteId: string) {
   // orphans (parent deleted)
   for (const r of rows) if (!out.find((o) => o.id === r.id)) out.push({ ...r, depth: 0 });
   return out;
+}
+
+/** Series for the editor, with the number the next part would get. */
+export async function listSeries(siteId: string) {
+  return db
+    .select({ id: series.id, name: series.name, nextPart: sql<number>`(select coalesce(max(p.series_part), 0) + 1 from posts p where p.series_id = "series"."id" and p.status <> 'trash')::int` })
+    .from(series)
+    .where(eq(series.siteId, siteId))
+    .orderBy(asc(series.name));
 }
 
 export async function listSiteAuthors(siteId: string) {

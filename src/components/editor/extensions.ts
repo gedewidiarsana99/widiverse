@@ -4,6 +4,11 @@ import Image from "@tiptap/extension-image";
 import Youtube from "@tiptap/extension-youtube";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
+import { Details, DetailsContent, DetailsSummary } from "@tiptap/extension-details";
+import Highlight from "@tiptap/extension-highlight";
+import Subscript from "@tiptap/extension-subscript";
+import Superscript from "@tiptap/extension-superscript";
+import TextAlign from "@tiptap/extension-text-align";
 import { Markdown } from "tiptap-markdown";
 
 declare module "@tiptap/core" {
@@ -11,6 +16,10 @@ declare module "@tiptap/core" {
     figure: {
       setFigure: (attrs: { src: string; alt?: string; caption?: string }) => ReturnType;
       updateFigureCaption: (caption: string) => ReturnType;
+    };
+    accordion: {
+      /** Inserts an accordion; `faq` marks it as question + answer for search engines. */
+      insertAccordion: (faq: boolean) => ReturnType;
     };
     callout: {
       setCallout: (type: CalloutType) => ReturnType;
@@ -123,6 +132,36 @@ export const Figure = Node.create({
   },
 });
 
+/** Accordion: <details><summary>…</summary><div data-type="detailsContent">…</div></details>, class "faq" for questions. */
+const Accordion = Details.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      faq: {
+        default: false,
+        parseHTML: (el: HTMLElement) => el.classList.contains("faq"),
+        renderHTML: ({ faq }: { faq?: boolean }) => (faq ? { class: "faq" } : {}),
+      },
+    };
+  },
+  addCommands() {
+    return {
+      ...this.parent?.(),
+      insertAccordion:
+        (faq: boolean) =>
+        ({ commands }) =>
+          commands.insertContent({
+            type: this.name,
+            attrs: { faq },
+            content: [
+              { type: "detailsSummary", content: [{ type: "text", text: faq ? "Tulis pertanyaan di sini" : "Judul akordeon" }] },
+              { type: "detailsContent", content: [{ type: "paragraph", content: [{ type: "text", text: faq ? "Tulis jawabannya di sini." : "Isi yang bisa dibuka dan ditutup." }] }] },
+            ],
+          }),
+    };
+  },
+});
+
 export function editorExtensions(placeholder = "Mulai menulis… (Markdown didukung saat menempel teks)") {
   return [
     StarterKit.configure({
@@ -132,6 +171,14 @@ export function editorExtensions(placeholder = "Mulai menulis… (Markdown diduk
     Image.configure({ inline: false, allowBase64: false }),
     Figure,
     Callout,
+    Accordion,
+    DetailsSummary,
+    // Without its node view the content is never hidden while editing.
+    DetailsContent.extend({ addNodeView: () => null }),
+    Highlight,
+    Subscript,
+    Superscript,
+    TextAlign.configure({ types: ["heading", "paragraph"], alignments: ["left", "center", "right", "justify"] }),
     Youtube.configure({ nocookie: true, modestBranding: true, width: 640, height: 360 }),
     Table.configure({ resizable: false }),
     TableRow,

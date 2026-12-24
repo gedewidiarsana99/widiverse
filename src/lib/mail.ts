@@ -9,7 +9,7 @@ import "server-only";
 import nodemailer, { type Transporter } from "nodemailer";
 import { getSettings } from "@/lib/settings";
 
-export type MailInput = { to: string; subject: string; text: string; html: string; replyTo?: string; headers?: Record<string, string> };
+export type MailInput = { to: string; subject: string; text: string; html: string; replyTo?: string; headers?: Record<string, string>; attachments?: { filename: string; content: Buffer; contentType?: string }[] };
 export type MailResult = { ok: true; logged?: boolean } | { ok: false; error: string };
 
 type Smtp = { host: string; port: number; secure: boolean; user: string; password: string; fromEmail: string; fromName: string };
@@ -49,14 +49,14 @@ export async function sendMail(siteId: string, mail: MailInput): Promise<MailRes
   const t = transportFor({ ...settings.smtp, fromName: settings.smtp.fromName || settings.general.siteName });
   if (!t) {
     if (process.env.NODE_ENV !== "production") {
-      console.info(`\n[mail] (SMTP belum disetel, email hanya ditampilkan di log)\nKepada: ${mail.to}\nSubjek: ${mail.subject}\n\n${mail.text}\n`);
+      console.info(`\n[mail] (SMTP belum disetel, email hanya ditampilkan di log)\nKepada: ${mail.to}\nSubjek: ${mail.subject}\n\n${mail.text}\n${mail.attachments?.map((a) => `[lampiran] ${a.filename} (${a.content.length} byte)\n`).join("") ?? ""}`);
       return { ok: true, logged: true };
     }
     return { ok: false, error: "SMTP belum disetel. Isi di Pengaturan → SMTP." };
   }
   if (!t.from) return { ok: false, error: "Email pengirim belum diisi di Pengaturan → SMTP." };
   try {
-    await t.transport.sendMail({ from: t.from, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html, replyTo: mail.replyTo, headers: mail.headers });
+    await t.transport.sendMail({ from: t.from, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html, replyTo: mail.replyTo, headers: mail.headers, attachments: mail.attachments });
     return { ok: true };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

@@ -7,7 +7,7 @@ import { after } from "next/server";
 import { checkCronToken, runCron } from "@/modules/cron/service";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 async function handle(req: Request) {
   const url = new URL(req.url);

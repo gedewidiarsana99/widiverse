@@ -7,6 +7,9 @@ import { requireAdmin } from "@/lib/rbac";
 import { getPublicBaseUrl } from "@/lib/site-url";
 import { PageHeader } from "@/components/admin/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { getSettings } from "@/lib/settings";
+import { listBrokenLinks } from "@/modules/links/service";
+import { BrokenLinksCard } from "./broken-links-card";
 import { RedirectsManager } from "./redirects-manager";
 import { adminUrl } from "@/lib/admin-path";
 
@@ -15,11 +18,13 @@ export const metadata = { title: "SEO & Redirect" };
 export default async function SeoPage() {
   const ctx = await requireAdmin("seo.manage");
   const base = await getPublicBaseUrl(ctx.site.id);
-  const [rows, noDesc, noAlt] = await Promise.all([
+  const [settings, broken, rows, noDesc, noAlt] = await Promise.all([
+    getSettings(ctx.site.id), listBrokenLinks(ctx.site.id),
     db.select().from(redirects).where(eq(redirects.siteId, ctx.site.id)).orderBy(desc(redirects.createdAt)),
     db.select({ id: posts.id, title: posts.title }).from(posts).where(and(eq(posts.siteId, ctx.site.id), eq(posts.status, "published"), sql`coalesce(${posts.seo}->>'description', '') = ''`, or(isNull(posts.excerpt), eq(posts.excerpt, "")))).limit(10),
     db.select({ id: media.id, name: media.filename }).from(media).where(and(eq(media.siteId, ctx.site.id), eq(media.kind, "image"), or(isNull(media.alt), eq(media.alt, "")), ne(media.kind, "document"))).limit(10),
   ]);
+  const fmt = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: settings.general.timezone });
   const links = [["XML Sitemap", "/sitemap.xml"], ["robots.txt", "/robots.txt"], ["RSS Feed", "/feed.xml"]];
   return (
     <>
@@ -45,6 +50,7 @@ export default async function SeoPage() {
           </CardContent>
         </Card>
       </div>
+      <BrokenLinksCard links={broken.links} scan={broken.scan && { running: broken.scan.running, checked: broken.scan.checked, finishedLabel: broken.scan.finishedAt ? fmt.format(broken.scan.finishedAt) : null }} />
       <RedirectsManager rows={rows.map((r) => ({ id: r.id, source: r.source, destination: r.destination, statusCode: r.statusCode, hits: r.hits }))} />
     </>
   );

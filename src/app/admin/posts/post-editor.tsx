@@ -25,6 +25,7 @@ type Props = {
   featuredImage: ImageRef;
   categories: { id: string; name: string; depth: number }[];
   authors: { id: string; name: string }[];
+  series: { id: string; name: string; nextPart: number }[];
   reviewers: { id: string; name: string }[];
   notes: EditorialNote[];
   currentUserId: string;
@@ -57,6 +58,7 @@ export function PostEditor(props: Props) {
   const publishedAt = useWatch({ control, name: "publishedAt" });
   const mainAuthorId = useWatch({ control, name: "authorId" });
   const language = useWatch({ control, name: "language" });
+  const seriesName = useWatch({ control, name: "seriesName" }) ?? "";
   const translationOf = useWatch({ control, name: "translationOf" });
 
   // auto slug from title for new posts
@@ -290,6 +292,24 @@ export function PostEditor(props: Props) {
               ))}
             </div>
             <Input value={tagInput} onChange={(e) => setTagInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTag(); } }} onBlur={addTag} placeholder="Tambah tag, tekan Enter" />
+          </Panel>
+
+          <Panel title="Seri" defaultOpen={!!props.initial.seriesName}>
+            <Field label="Nama seri" htmlFor="series-name" hint="Pilih yang ada atau ketik nama baru. Kosongkan jika bukan bagian dari seri." error={errors.seriesName?.message}>
+              <Input
+                id="series-name" list="series-list" autoComplete="off"
+                {...register("seriesName", { onChange: (e) => {
+                  const s = props.series.find((x) => x.name === e.target.value);
+                  if (s && s.name !== props.initial.seriesName) setValue("seriesPart", s.nextPart);
+                } })}
+              />
+            </Field>
+            <datalist id="series-list">{props.series.map((s) => <option key={s.id} value={s.name} />)}</datalist>
+            {seriesName.trim() && (
+              <Field label="Bagian ke-" htmlFor="series-part" error={errors.seriesPart?.message}>
+                <Input id="series-part" type="number" min={1} max={999} {...register("seriesPart")} />
+              </Field>
+            )}
           </Panel>
 
           <Panel title="Gambar unggulan">

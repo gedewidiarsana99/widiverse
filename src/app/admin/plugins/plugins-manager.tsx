@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowUp, Copy, ExternalLink, Gauge, ListTree, Loader2, Share2, ZoomIn, type LucideIcon } from "lucide-react";
+import { ArrowUp, BookOpen, Copy, ExternalLink, Gauge, ListTree, Loader2, Share2, ZoomIn, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox, Field, Input, Switch } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import { PLUGINS, SHARE_NETWORKS, type PluginKey } from "@/lib/plugins";
 import type { Settings } from "@/lib/settings-schema";
 import { saveSettingsAction } from "@/modules/settings/actions";
 
-const ICONS: Record<string, LucideIcon> = { ListTree, Share2, ExternalLink, Gauge, Copy, ArrowUp, ZoomIn };
+const ICONS: Record<string, LucideIcon> = { ListTree, BookOpen, Share2, ExternalLink, Gauge, Copy, ArrowUp, ZoomIn };
 type P = Settings["plugins"];
 
 export function PluginsManager({ initial }: { initial: P }) {
@@ -31,6 +31,13 @@ export function PluginsManager({ initial }: { initial: P }) {
         <Field label="Tampil jika subjudul minimal"><Input type="number" min={2} max={10} value={v.tocMinHeadings} onChange={(e) => setV({ ...v, tocMinHeadings: Number(e.target.value) })} /></Field>
         <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox checked={v.tocOnPages} onChange={(e) => setV({ ...v, tocOnPages: e.target.checked })} /> Tampilkan juga di halaman statis</label>
         <p className="text-xs text-muted-foreground sm:col-span-2">Tema Tekno sudah punya daftar isi di samping artikel, jadi plugin ini tidak menambah daftar isi kedua di tema itu.</p>
+      </div>
+    );
+    if (key === "readAlso") return (
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Judul"><Input value={v.readAlsoTitle} onChange={(e) => setV({ ...v, readAlsoTitle: e.target.value })} maxLength={60} /></Field>
+        <Field label="Jumlah artikel"><Input type="number" min={1} max={10} value={v.readAlsoCount} onChange={(e) => setV({ ...v, readAlsoCount: Number(e.target.value) })} /></Field>
+        <p className="text-xs text-muted-foreground sm:col-span-2">Hanya artikel dari kategori yang sama, terbaru lebih dulu. Artikel tanpa kategori tidak menampilkannya.</p>
       </div>
     );
     if (key === "share") return (

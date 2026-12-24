@@ -1,6 +1,6 @@
 /** Shared rendering for single posts/pages (used by permalinks and previews). */
 import "server-only";
-import { getSiteContext, getRelatedPosts, getAdjacentPosts, type getPublishedPost, type getPublishedPage } from "./queries";
+import { getSiteContext, getRelatedPosts, getAdjacentPosts, getReadAlso, getSeries, type getPublishedPost, type getPublishedPage } from "./queries";
 import { getThemeModule } from "@/themes/registry";
 import type { PublicSite } from "@/lib/tenant";
 import { Comments } from "@/components/site/comments";
@@ -10,7 +10,7 @@ import { addInternalLinks } from "@/modules/seo/internal-links";
 import { getSettings } from "@/lib/settings";
 import { readingTime } from "@/lib/utils";
 import { injectContentAds } from "@/lib/ads";
-import { applyContentPlugins } from "@/lib/plugins";
+import { applyContentPlugins, extractFaq, seriesHtml } from "@/lib/plugins";
 import { expandBlocks } from "@/modules/blocks/service";
 import { switcherHtml } from "@/modules/content/translations";
 import { NewsletterForm } from "@/components/site/newsletter-form";
@@ -25,19 +25,24 @@ export async function renderPost(site: PublicSite, d: PostData, opts: { preview?
   const ctx = await getSiteContext(site);
   const theme = getThemeModule(ctx.codeTheme);
   const settings = await getSettings(site.id);
-  const [related, adjacent] = await Promise.all([
-    getRelatedPosts(site.id, d.post.id, d.categories.map((c) => c.id), d.tags.map((t) => t.id)),
+  const categoryIds = d.categories.map((c) => c.id);
+  const readAlso = settings.plugins.readAlso ? await getReadAlso(site.id, d.post.id, categoryIds, d.post.language, settings.plugins.readAlsoCount) : [];
+  const [related, adjacent, inSeries] = await Promise.all([
+    // Not the same links twice on one page.
+    getRelatedPosts(site.id, d.post.id, categoryIds, d.tags.map((t) => t.id), 3, readAlso.map((r) => r.id)),
     getAdjacentPosts(site.id, d.post.id, d.post.publishedAt),
+    d.post.seriesId ? getSeries(site.id, d.post.seriesId) : null,
   ]);
   const base = ctx.baseUrl.replace(/\/$/, "");
   const cat = d.categories[0];
   const breadcrumbs = [{ label: "Beranda", href: "/" }, ...(cat ? [{ label: cat.name, href: `/category/${cat.slug}` }] : []), { label: d.post.title }];
   const withBlocks = await expandBlocks(site.id, d.post.content);
   const linked = settings.seo.autoInternalLinks ? await addInternalLinks(site.id, d.post.id, withBlocks) : withBlocks;
-  const linkedHtml = applyContentPlugins(linked, settings.plugins, { kind: "post", url: base + d.url, title: d.post.title, siteUrl: base, themeHasToc: ctx.codeTheme === "tekno" });
+  const linkedHtml = applyContentPlugins(linked, settings.plugins, { kind: "post", url: base + d.url, title: d.post.title, siteUrl: base, themeHasToc: ctx.codeTheme === "tekno", readAlso });
+  const faq = extractFaq(withBlocks);
   // No ads in previews or on entries the author opted out (sensitive topics).
   const ads = !opts.preview && !d.post.seo.noAds ? ctx.ads : null;
-  const contentHtml = switcherHtml(settings.languages.switcherLabel, d.translations) + (ads ? injectContentAds(linkedHtml, ads) : linkedHtml);
+  const contentHtml = switcherHtml(settings.languages.switcherLabel, d.translations) + seriesHtml(inSeries, d.post.id) + (ads ? injectContentAds(linkedHtml, ads) : linkedHtml);
 
   const schema = [
     {
@@ -58,6 +63,9 @@ export async function renderPost(site: PublicSite, d: PostData, opts: { preview?
       "@type": "BreadcrumbList",
       itemListElement: breadcrumbs.map((b, i) => ({ "@type": "ListItem", position: i + 1, name: b.label, item: b.href ? base + b.href : base + d.url })),
     },
+    ...(faq.length
+      ? [{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faq.map((f) => ({ "@type": "Question", name: f.question, acceptedAnswer: { "@type": "Answer", text: f.answer } })) }]
+      : []),
   ];
 
   return (

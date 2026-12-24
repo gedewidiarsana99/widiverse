@@ -6,9 +6,9 @@ import "server-only";
 import { getAdsRuntime } from "./ads";
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { and, asc, count, desc, eq, gt, ilike, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { categories, media, menuItems, menus, pages, postAuthors, postCategories, postTags, posts, tags, themeSettings, themes, users, widgets } from "@/db/schema";
+import { categories, media, menuItems, menus, pages, postAuthors, postCategories, postTags, posts, series, tags, themeSettings, themes, users, widgets } from "@/db/schema";
 import { getSettings } from "@/lib/settings";
 import { postPath, type PermalinkStructure } from "@/lib/permalink";
 import type { PublicSite } from "@/lib/tenant";
@@ -18,6 +18,7 @@ import { THEME_MANIFESTS } from "@/themes/manifests";
 import { getBlockHtml } from "@/modules/blocks/service";
 import { listTranslations } from "@/modules/content/translations";
 import { publicCache } from "@/lib/public-cache";
+import { correctWords, likePattern, searchWords } from "@/lib/search";
 
 export const THEME_PREVIEW_COOKIE = "cms_theme_preview";
 
@@ -87,11 +88,56 @@ export type PostQuery = {
 
 /** Live posts for listings. Shared between requests except for searches (endless distinct keys). */
 export async function listPublishedPosts(qy: PostQuery) {
-  return qy.q ? queryPublishedPosts(qy) : cachedPublishedPosts(qy);
+  return qy.q ? searchPublishedPosts(qy, qy.q) : cachedPublishedPosts(qy);
 }
+
+/** Words used in titles, tags and categories: what misspelled searches are corrected to. */
+const searchVocabulary = publicCache("search-vocabulary", async (siteId: string) => {
+  const [t, g, c] = await Promise.all([
+    db.select({ s: posts.title }).from(posts).where(and(eq(posts.siteId, siteId), isLive(), isNull(posts.deletedAt))).orderBy(desc(posts.publishedAt)).limit(2000),
+    db.select({ s: tags.name }).from(tags).where(eq(tags.siteId, siteId)).limit(2000),
+    db.select({ s: categories.name }).from(categories).where(eq(categories.siteId, siteId)),
+  ]);
+  return [...new Set([...t, ...g, ...c].flatMap((r) => searchWords(r.s, 50)))];
+});
+
+/** Every word must match; if nothing does, try corrected spelling, then any single word. */
+async function searchPublishedPosts(qy: PostQuery, q: string) {
+  const words = searchWords(q);
+  if (!words.length) return { posts: [], total: 0, page: 1, totalPages: 1, corrected: null };
+  const exact = await queryPublishedPosts(qy, { words, mode: "all" });
+  if (exact.total) return { ...exact, corrected: null };
+  const fixed = correctWords(words, await searchVocabulary(qy.siteId));
+  if (fixed) {
+    const r = await queryPublishedPosts(qy, { words: fixed, mode: "all" });
+    if (r.total) return { ...r, corrected: fixed.join(" ") };
+  }
+  if (words.length < 2) return { ...exact, corrected: null };
+  const any = await queryPublishedPosts(qy, { words: fixed ?? words, mode: "any" });
+  return { ...any, corrected: any.total && fixed ? fixed.join(" ") : null };
+}
+
+/** Relevance: title counts most, then tags and categories, the excerpt, and the text (without HTML tags). */
+function searchSql(s: { words: string[]; mode: "all" | "any" }) {
+  const per = s.words.map((w) => {
+    const like = likePattern(w);
+    return sql`(
+      (case when ${posts.title} ilike ${like} then 10 else 0 end) +
+      (case when exists (select 1 from post_tags pt join tags tg on tg.id = pt.tag_id where pt.post_id = ${posts.id} and tg.name ilike ${like})
+         or exists (select 1 from post_categories pc join categories ct on ct.id = pc.category_id where pc.post_id = ${posts.id} and ct.name ilike ${like}) then 5 else 0 end) +
+      (case when ${posts.excerpt} ilike ${like} then 3 else 0 end) +
+      (case when regexp_replace(${posts.content}, '<[^>]+>', ' ', 'g') ilike ${like} then 1 else 0 end))`;
+  });
+  const phrase = sql`(case when ${posts.title} ilike ${likePattern(s.words.join(" "))} then 20 else 0 end)`;
+  return {
+    where: s.mode === "all" ? and(...per.map((p) => sql`${p} > 0`)) : or(...per.map((p) => sql`${p} > 0`)),
+    score: sql`(${sql.join([phrase, ...per], sql` + `)})`,
+  };
+}
+
 const cachedPublishedPosts = publicCache("posts-list", (qy: PostQuery) => queryPublishedPosts(qy));
 
-async function queryPublishedPosts(qy: PostQuery) {
+async function queryPublishedPosts(qy: PostQuery, search?: { words: string[]; mode: "all" | "any" }) {
   const settings = await getSettings(qy.siteId);
   const perPage = qy.perPage ?? settings.reading.postsPerPage;
   const page = Math.max(1, qy.page ?? 1);
@@ -101,10 +147,8 @@ async function queryPublishedPosts(qy: PostQuery) {
   if (qy.authorId) conds.push(eq(posts.authorId, qy.authorId));
   if (qy.featured) conds.push(eq(posts.isFeatured, true));
   if (qy.excludeIds?.length) conds.push(sql`${posts.id} not in (${sql.join(qy.excludeIds.map((i) => sql`${i}`), sql`, `)})`);
-  if (qy.q) {
-    const like = `%${qy.q.replace(/[%_]/g, "")}%`;
-    conds.push(or(ilike(posts.title, like), ilike(posts.excerpt, like), ilike(posts.content, like)));
-  }
+  const found = search ? searchSql(search) : null;
+  if (found) conds.push(found.where);
   if (qy.year) conds.push(sql`extract(year from ${posts.publishedAt}) = ${qy.year}`);
   if (qy.month) conds.push(sql`extract(month from ${posts.publishedAt}) = ${qy.month}`);
   const where = and(...conds);
@@ -116,7 +160,7 @@ async function queryPublishedPosts(qy: PostQuery) {
       .leftJoin(users, eq(users.id, posts.authorId))
       .leftJoin(media, eq(media.id, posts.featuredImageId))
       .where(where)
-      .orderBy(qy.orderBy === "popular" ? desc(posts.viewCount) : desc(posts.publishedAt))
+      .orderBy(...(found ? [desc(found.score)] : []), qy.orderBy === "popular" ? desc(posts.viewCount) : desc(posts.publishedAt))
       .limit(perPage)
       .offset((page - 1) * perPage),
     db.select({ total: count() }).from(posts).where(where),
@@ -154,21 +198,53 @@ async function queryPost(siteId: string, slug: string, opts: { includeDrafts?: b
   };
 }
 
-export const getRelatedPosts = publicCache("related", async function getRelatedPosts(siteId: string, postId: string, categoryIds: string[], tagIds: string[], limit: number = 3) {
+export const getRelatedPosts = publicCache("related", async function getRelatedPosts(siteId: string, postId: string, categoryIds: string[], tagIds: string[], limit: number = 3, excludeIds: string[] = []) {
   const settings = await getSettings(siteId);
+  const score = sql<number>`(
+            (select count(*) from post_categories pc where pc.post_id = ${posts.id} and pc.category_id in (${categoryIds.length ? sql.join(categoryIds.map((c) => sql`${c}`), sql`, `) : sql`null`})) * 2 +
+            (select count(*) from post_tags pt where pt.post_id = ${posts.id} and pt.tag_id in (${tagIds.length ? sql.join(tagIds.map((t) => sql`${t}`), sql`, `) : sql`null`})))`;
+  // Only posts that share a category or tag: score 0 is not "related".
   const related = categoryIds.length || tagIds.length
     ? await db
-        .select({ ...cardSelect, score: sql<number>`(
-            (select count(*) from post_categories pc where pc.post_id = ${posts.id} and pc.category_id in (${categoryIds.length ? sql.join(categoryIds.map((c) => sql`${c}`), sql`, `) : sql`null`})) * 2 +
-            (select count(*) from post_tags pt where pt.post_id = ${posts.id} and pt.tag_id in (${tagIds.length ? sql.join(tagIds.map((t) => sql`${t}`), sql`, `) : sql`null`})))`.as("score") })
+        .select(cardSelect)
         .from(posts)
         .leftJoin(users, eq(users.id, posts.authorId))
         .leftJoin(media, eq(media.id, posts.featuredImageId))
-        .where(and(eq(posts.siteId, siteId), isLive(), ne(posts.id, postId)))
-        .orderBy(desc(sql`score`), desc(posts.publishedAt))
+        .where(and(eq(posts.siteId, siteId), isLive(), isNull(posts.deletedAt), notInArray(posts.id, [postId, ...excludeIds]), sql`${score} > 0`))
+        .orderBy(desc(score), desc(posts.publishedAt))
         .limit(limit)
     : [];
   return toCards(related, settings.writing.permalinkStructure);
+});
+
+/** "Baca juga": newest posts that share a category with this one, in the same language. */
+export const getReadAlso = publicCache("read-also", async function getReadAlso(siteId: string, postId: string, categoryIds: string[], language: string | null, limit: number) {
+  if (!categoryIds.length) return [];
+  const settings = await getSettings(siteId);
+  const rows = await db
+    .select({ id: posts.id, title: posts.title, slug: posts.slug, publishedAt: posts.publishedAt })
+    .from(posts)
+    .where(and(
+      eq(posts.siteId, siteId), isLive(), isNull(posts.deletedAt), ne(posts.id, postId),
+      sql`${posts.language} is not distinct from ${language}`,
+      inArray(posts.id, db.select({ id: postCategories.postId }).from(postCategories).where(inArray(postCategories.categoryId, categoryIds))),
+    ))
+    .orderBy(desc(posts.publishedAt))
+    .limit(limit);
+  return rows.map((r) => ({ id: r.id, title: r.title, url: postPath(r, settings.writing.permalinkStructure) }));
+});
+
+/** Live posts of a series, in order. */
+export const getSeries = publicCache("series", async function getSeries(siteId: string, seriesId: string) {
+  const [s] = await db.select({ name: series.name }).from(series).where(and(eq(series.id, seriesId), eq(series.siteId, siteId)));
+  if (!s) return null;
+  const settings = await getSettings(siteId);
+  const rows = await db
+    .select({ id: posts.id, title: posts.title, slug: posts.slug, publishedAt: posts.publishedAt })
+    .from(posts)
+    .where(and(eq(posts.siteId, siteId), eq(posts.seriesId, seriesId), isLive(), isNull(posts.deletedAt)))
+    .orderBy(asc(posts.seriesPart), asc(posts.publishedAt));
+  return { name: s.name, items: rows.map((r) => ({ id: r.id, title: r.title, url: postPath(r, settings.writing.permalinkStructure) })) };
 });
 
 /** Previous (older) and next (newer) live posts, for single-post navigation. */

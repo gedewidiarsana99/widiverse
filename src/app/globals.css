@@ -287,3 +287,30 @@
 .sitemap-list { margin-top: 1.5rem; }
 .sitemap-list__count { font-size: .8em; font-weight: 500; opacity: .6; }
 .sitemap-list__desc { margin-top: -.25rem; font-size: .9rem; opacity: .75; }
+
+/* Text formats and accordions (src/components/editor/extensions.ts) */
+.prose-cms mark { background: color-mix(in srgb, #facc15 45%, transparent); color: inherit; padding: .05em .2em; border-radius: .25em; }
+.prose-cms sup, .prose-cms sub { font-size: .75em; line-height: 0; position: relative; vertical-align: baseline; }
+.prose-cms sup { top: -.5em; }
+.prose-cms sub { bottom: -.25em; }
+.prose-cms > details, .tiptap div[data-type="details"] { margin: 1em 0; border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: .75rem; padding: .75rem 1rem; }
+.prose-cms > details > summary { cursor: pointer; font-weight: 600; }
+.prose-cms > details[open] > summary { margin-bottom: .6em; }
+.prose-cms div[data-type="detailsContent"] > * + * { margin-top: .75em; }
+/* Always open while editing, so the text inside is never out of sight. */
+.tiptap div[data-type="details"] > button { display: none; }
+.tiptap div[data-type="detailsContent"] { margin-top: .6em; }
+.tiptap div[data-type="details"] summary { font-weight: 600; list-style: none; }
+.tiptap div[data-type="details"].faq { border-left: 3px solid var(--primary); }
+
+/* "Baca juga" and article series (src/lib/plugins.ts) */
+.cms-readalso, .cms-series { border: 1px solid color-mix(in srgb, currentColor 13%, transparent); border-radius: 1rem; padding: .9rem 1.2rem; font-size: .95rem; }
+.cms-readalso { margin-top: 2.5em; border-left: 4px solid var(--tk-link, var(--primary)); }
+.cms-readalso__label { font-weight: 700; margin: 0 0 .4em; }
+.prose-cms .cms-readalso ul { margin: 0; padding-left: 1.2em; list-style: disc; }
+.prose-cms .cms-readalso li + li { margin-top: .3em; }
+.cms-series { margin: 0 0 1.5em; }
+.cms-series summary { cursor: pointer; font-weight: 700; }
+.cms-series summary small { font-weight: 400; opacity: .7; margin-left: .35em; }
+.prose-cms .cms-series ol { margin: .6em 0 0; padding-left: 1.4em; list-style: decimal; }
+.prose-cms .cms-series li + li { margin-top: .25em; }

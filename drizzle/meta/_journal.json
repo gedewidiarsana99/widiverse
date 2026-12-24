@@ -71,6 +71,13 @@
       "when": 1797836011443,
       "tag": "0009_newsletter",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798076236428,
+      "tag": "0010_series_broken_links",
+      "breakpoints": true
     }
   ]
 }

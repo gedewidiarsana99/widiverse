@@ -235,6 +235,20 @@ export const media = pgTable(
 /* Content                                                             */
 /* ------------------------------------------------------------------ */
 
+/** Multi-part tutorials: posts in one series link to each other in order. */
+export const series = pgTable(
+  "series",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("series_site_name_uq").on(t.siteId, t.name)],
+);
+
 export const posts = pgTable(
   "posts",
   {
@@ -262,11 +276,15 @@ export const posts = pgTable(
     language: text("language"),
     /** Posts that are translations of each other share this id. */
     translationGroup: uuid("translation_group"),
+    seriesId: uuid("series_id").references(() => series.id, { onDelete: "set null" }),
+    /** Position within the series (1 = first part). */
+    seriesPart: integer("series_part").notNull().default(1),
     ...timestamps,
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [
     uniqueIndex("posts_site_slug_uq").on(t.siteId, t.slug),
+    index("posts_series_idx").on(t.seriesId, t.seriesPart),
     index("posts_assignee_idx").on(t.assigneeId),
     index("posts_translation_idx").on(t.translationGroup),
     index("posts_site_status_pub_idx").on(t.siteId, t.status, t.publishedAt),
@@ -603,6 +621,34 @@ export const redirects = pgTable(
   },
   (t) => [uniqueIndex("redirects_site_source_uq").on(t.siteId, t.source)],
 );
+
+/** Broken links found by the last scan (src/modules/links/service.ts). */
+export const brokenLinks = pgTable(
+  "broken_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    entityType: text("entity_type").notNull(), // post | page
+    entityId: uuid("entity_id").notNull(),
+    /** Exactly as written in the content's HTML. */
+    url: text("url").notNull(),
+    reason: text("reason").notNull(),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("broken_links_site_idx").on(t.siteId)],
+);
+
+/** One row per site: when links were last scanned. */
+export const linkScans = pgTable("link_scans", {
+  siteId: uuid("site_id")
+    .primaryKey()
+    .references(() => sites.id, { onDelete: "cascade" }),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  checked: integer("checked").notNull().default(0),
+});
 
 export const siteStatsDaily = pgTable(
   "site_stats_daily",

@@ -7,11 +7,11 @@
 import { dispatchWebhook } from "@/lib/webhooks";
 import { cleanLanguage, resolveTranslationGroup } from "./translations";
 import { after } from "next/server";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, notExists } from "drizzle-orm";
 import { notify } from "@/modules/notifications/service";
 import { isCoAuthor, listReviewers, siteMemberIds } from "./editorial";
 import { db } from "@/db";
-import { postAuthors, postCategories, postRevisions, postTags, posts, tags, categories } from "@/db/schema";
+import { postAuthors, postCategories, postRevisions, postTags, posts, series, tags, categories } from "@/db/schema";
 import { assertPermission, PermissionError, type AdminContext } from "@/lib/rbac";
 import { logActivity } from "@/lib/activity";
 import { sanitizeContent } from "@/lib/sanitize";
@@ -102,13 +102,23 @@ export async function savePostAction(input: PostInput): Promise<ActionResult<{ i
 
     const id = await db.transaction(async (tx) => {
       let postId: string;
+      const seriesValues: { seriesId?: string | null; seriesPart?: number } = {};
+      if (v.seriesName !== undefined) {
+        seriesValues.seriesId = null;
+        if (v.seriesName) {
+          const [s] = await tx.insert(series).values({ siteId: ctx.site.id, name: v.seriesName }).onConflictDoUpdate({ target: [series.siteId, series.name], set: { updatedAt: new Date() } }).returning({ id: series.id });
+          seriesValues.seriesId = s.id;
+          seriesValues.seriesPart = v.seriesPart ?? 1;
+        }
+      }
       if (existing) {
-        await tx.update(posts).set({ ...values, deletedAt: null }).where(eq(posts.id, existing.id));
+        await tx.update(posts).set({ ...values, ...seriesValues, deletedAt: null }).where(eq(posts.id, existing.id));
         postId = existing.id;
       } else {
-        const [row] = await tx.insert(posts).values({ ...values, siteId: ctx.site.id }).returning({ id: posts.id });
+        const [row] = await tx.insert(posts).values({ ...values, ...seriesValues, siteId: ctx.site.id }).returning({ id: posts.id });
         postId = row.id;
       }
+      if (existing?.seriesId && seriesValues.seriesId !== undefined && seriesValues.seriesId !== existing.seriesId) await dropEmptySeries(tx, ctx.site.id);
       await tx.delete(postCategories).where(eq(postCategories.postId, postId));
       if (catIds.length) await tx.insert(postCategories).values(catIds.map((categoryId) => ({ postId, categoryId })));
 
@@ -222,6 +232,11 @@ export async function restorePostsAction(ids: string[]): Promise<ActionResult> {
   }
 }
 
+/** A series exists only while posts use it. */
+async function dropEmptySeries(conn: Pick<typeof db, "delete" | "select">, siteId: string) {
+  await conn.delete(series).where(and(eq(series.siteId, siteId), notExists(conn.select({ id: posts.id }).from(posts).where(eq(posts.seriesId, series.id)))));
+}
+
 export async function deletePostsPermanentlyAction(ids: string[]): Promise<ActionResult> {
   try {
     const ctx = await assertPermission("posts.create");
@@ -231,6 +246,7 @@ export async function deletePostsPermanentlyAction(ids: string[]): Promise<Actio
       await db.delete(postRevisions).where(eq(postRevisions.entityId, id));
       await db.delete(posts).where(eq(posts.id, id));
     }
+    await dropEmptySeries(db, ctx.site.id);
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "post.deleted", entityType: "post", summary: `Menghapus permanen ${ids.length} artikel` });
     revalidate("/admin/posts");
     return { ok: true, message: "Artikel dihapus permanen" };

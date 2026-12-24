@@ -8,6 +8,8 @@
  *    the site from their date onwards; this makes the side effects happen.)
  * 2. Newsletter campaigns stuck in "sending" (the server restarted mid-way)
  *    are resumed.
+ * 3. Automatic backups that are due (src/modules/backup/auto.ts).
+ * 4. The weekly broken-link scan (src/modules/links/service.ts).
  */
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -17,6 +19,8 @@ import { newsletterCampaigns, pages, posts } from "@/db/schema";
 import { dispatchWebhook } from "@/lib/webhooks";
 import { logActivity } from "@/lib/activity";
 import { revalidatePublic } from "@/lib/public-cache";
+import { claimDueScans, scanLinks } from "@/modules/links/service";
+import { dueBackups, runAutoBackup } from "@/modules/backup/auto";
 import { announcePost, isRunning, runCampaign } from "@/modules/newsletter/service";
 
 /** The token cron must send. CRON_SECRET if set, otherwise derived from AUTH_SECRET. */
@@ -32,7 +36,7 @@ export function checkCronToken(given: string | null | undefined) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export type CronReport = { at: string; publishedPosts: number; publishedPages: number; resumedCampaigns: number; ms: number };
+export type CronReport = { at: string; publishedPosts: number; publishedPages: number; resumedCampaigns: number; startedBackups: number; ms: number };
 
 const state = globalThis as unknown as { __cmsCron?: { running: boolean; last: CronReport | null } };
 state.__cmsCron ??= { running: false, last: null };
@@ -72,7 +76,14 @@ export async function runCron(defer: (task: () => Promise<unknown>) => void): Pr
     const resume = stalled.filter((c) => !isRunning(c.id));
     for (const c of resume) defer(() => runCampaign(c.siteId, c.id));
 
-    s.last = { at: new Date().toISOString(), publishedPosts: duePosts.length, publishedPages: duePages.length, resumedCampaigns: resume.length, ms: Date.now() - started };
+    // One after another: each archive is built in memory. Trouble here must not fail the other jobs.
+    const backups = await dueBackups().catch((e) => { console.error("[cron] backup dilewati", e); return [] as string[]; });
+    if (backups.length) defer(async () => { for (const siteId of backups) await runAutoBackup(siteId); });
+
+    const scans = await claimDueScans().catch((e) => { console.error("[cron] pemeriksaan tautan dilewati", e); return [] as string[]; });
+    for (const siteId of scans) defer(() => scanLinks(siteId).catch((e) => console.error("[links] pemeriksaan gagal", e)));
+
+    s.last = { at: new Date().toISOString(), publishedPosts: duePosts.length, publishedPages: duePages.length, resumedCampaigns: resume.length, startedBackups: backups.length, ms: Date.now() - started };
     return s.last;
   } finally {
     s.running = false;

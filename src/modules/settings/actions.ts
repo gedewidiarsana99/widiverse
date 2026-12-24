@@ -12,6 +12,8 @@ import { revalidate } from "@/lib/public-cache";
 export async function saveSettingsAction(group: SettingsGroup, values: unknown): Promise<ActionResult> {
   try {
     const ctx = await assertPermission(group === "code" ? "code.inject" : group === "seo" ? "seo.manage" : group === "api" ? "api.manage" : group === "newsletter" ? "newsletter.manage" : "settings.manage");
+    // Backups hold the whole site and can be emailed out: same rule as the backup page.
+    if (group === "backup" && !(ctx.user.isSuperAdmin || ctx.role.level >= 80)) return { ok: false, error: "Tidak diizinkan." };
     const schema = settingsSchemas[group];
     if (!schema) return { ok: false, error: "Grup pengaturan tidak dikenal" };
     let input = values as Record<string, unknown>;

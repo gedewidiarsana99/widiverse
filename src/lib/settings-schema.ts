@@ -159,6 +159,10 @@ export const settingsSchemas = {
     share: z.coerce.boolean().default(false),
     shareNetworks: z.array(z.enum(["whatsapp", "facebook", "x", "telegram", "linkedin", "email", "copy"])).default(["whatsapp", "facebook", "x", "telegram", "copy"]),
     shareLabel: z.string().trim().max(60).default("Bagikan artikel ini"),
+    /** "Baca juga": links to other posts in the same category, at the end of the article. */
+    readAlso: z.coerce.boolean().default(true),
+    readAlsoTitle: z.string().trim().max(60).default("Baca juga"),
+    readAlsoCount: z.coerce.number().int().min(1).max(10).default(3),
     externalLinks: z.coerce.boolean().default(false),
     readingProgress: z.coerce.boolean().default(false),
     copyCode: z.coerce.boolean().default(false),
@@ -172,6 +176,17 @@ export const settingsSchemas = {
     allowAnonymous: z.coerce.boolean().default(false),
     /** Origins allowed by CORS, one per line; "*" for any. Empty = no CORS headers. */
     corsOrigins: z.string().max(2000).default(""),
+  }),
+  /** Scheduled backups (src/modules/backup/auto.ts), run by cron. */
+  backup: z.object({
+    enabled: z.coerce.boolean().default(true),
+    frequency: z.enum(["daily", "weekly"]).default("daily"),
+    /** Hour of the day in the site's timezone. */
+    hour: z.coerce.number().int().min(0).max(23).default(2),
+    keep: z.coerce.number().int().min(1).max(60).default(7),
+    includeMedia: z.coerce.boolean().default(true),
+    /** Receives a data-only copy of every backup. Empty = no email. */
+    emailTo: z.union([z.literal(""), z.email("Email tidak valid")]).default(""),
   }),
   code: z.object({
     head: z.string().max(20000).default(""),
