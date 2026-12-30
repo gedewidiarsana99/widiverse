@@ -288,10 +288,9 @@ Pengaturan tema tambahan:
 - `heroBadge`, `heroTitle`, `heroDescription`: teks hero beranda. Kata yang diapit `*bintang*` di `heroTitle` diwarnai.
 
 **Tekno** (`src/themes/tekno/`): punya pilihan palet di **Tampilan → Kustomisasi → Palet warna** (`palettes.ts`): Grafit & Teal (bawaan, dari Radix Colors), Nord, Mocha (Catppuccin), dan Navy (lama). Semua token warna lolos kontras WCAG AA.
-- `index.tsx` berisi template dan CSS tema. Di beranda, artikel terbaru yang punya gambar (dari tiga artikel teratas) tampil besar lewat `LeadPosts`, dua lainnya di sampingnya, dan sisanya di grid. `heroBadge` hanya tampil bila berbeda dari nama situs.
-- `parts.tsx` berisi bagian yang dirender server: kartu (gambar 16:9 tampil utuh), `MetaPath` (keterangan bergaya jalur folder, `Kategori / tanggal / menit`), header halaman, pagination, dan footer.
-- Warna aksen hanya dipakai untuk tombol utama, tautan, dan posisi aktif. Label ditulis dengan huruf biasa, tanpa gradasi dan efek cahaya.
-- `client.tsx` berisi menu dengan penanda halaman aktif dan dropdown kategori otomatis untuk item menu `/category`, popup pencarian (⌘K / Ctrl+K / `/`, memakai `GET /api/search?q=`), dan daftar isi lengket.
+- `index.tsx` berisi template dan CSS tema.
+- `parts.tsx` berisi bagian yang dirender server: kartu, header halaman, pagination, dan footer.
+- `client.tsx` berisi menu dengan pill aktif dan dropdown kategori otomatis untuk item menu `/category`, popup pencarian (⌘K / Ctrl+K / `/`, memakai `GET /api/search?q=`), dan daftar isi lengket.
 - `visual.ts` memetakan kategori ke warna dan ikon berdasarkan kata kunci slug atau nama.
 
 Popup dan menu mobile dirender lewat portal ke `<body>`, karena `backdrop-filter` pada header membuat elemen `position: fixed` di dalamnya terkurung di area header. Konfigurasi tiap situs (warna, font, header, layout beranda, sidebar, footer, CSS kustom) divalidasi dengan `themeConfigSchema` dan disimpan di `theme_settings`. Nilainya digabung di atas `manifest.defaults`.

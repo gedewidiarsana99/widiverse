@@ -8,7 +8,7 @@ import { id as localeId } from "date-fns/locale";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, CornerDownLeft, FileText, Loader2, Menu, Search, X } from "lucide-react";
 import type { MenuLink } from "../types";
-import { catVisual } from "./visual";
+import { catVisual, tint } from "./visual";
 
 type Cat = { name: string; slug: string; count: number };
 const OPEN_EVENT = "tk:search-open";
@@ -48,22 +48,22 @@ export function TkNav({ items, categories }: { items: MenuLink[]; categories: Ca
               href={i.url}
               target={i.openInNewTab ? "_blank" : undefined}
               aria-current={active(i.url) ? "page" : undefined}
-              className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${on ? "bg-[var(--tk-chip)] text-[var(--tk-head)]" : "text-[var(--tk-mute)] hover:text-[var(--tk-head)]"}`}
+              className={`flex items-center gap-1 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${on ? "bg-[var(--tk-accent-soft)] text-[var(--tk-link)]" : "text-[var(--tk-head)] hover:text-[var(--tk-link)]"}`}
             >
               {i.label}
-              {i.children.length > 0 && <ChevronDown className="size-4" strokeWidth={1.5} />}
+              {i.children.length > 0 && <ChevronDown className="size-3.5 transition-transform group-hover:rotate-180" />}
             </Link>
             {i.children.length > 0 && (
-              <div className="invisible absolute right-0 top-full z-50 pt-2 opacity-0 transition-[opacity,visibility] duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
-                <div className="min-w-56 rounded-xl border border-[var(--tk-line)] bg-[var(--tk-card)] p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.18)]">
+              <div className="invisible absolute right-0 top-full z-50 pt-2 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+                <div className="min-w-56 rounded-xl border border-[var(--tk-line)] bg-[var(--tk-card)] p-1.5 shadow-2xl shadow-black/40">
                   {i.children.map((c, idx) => {
                     const cat = categories.find((x) => `/category/${x.slug}` === c.url);
                     const v = cat ? catVisual(cat, idx) : null;
                     return (
                       <Link key={c.id} href={c.url} className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-[var(--tk-text)] hover:bg-[var(--tk-chip)] hover:text-[var(--tk-head)]">
-                        {v && <v.Icon className="size-4 shrink-0 text-[var(--tk-mute)]" strokeWidth={1.5} />}
+                        {v && <span className="flex size-6 items-center justify-center rounded-md" style={{ background: tint(v.color, 16), color: v.color }}><v.Icon className="size-3.5" /></span>}
                         <span className="flex-1">{c.label}</span>
-                        {cat && <span className="tk-meta">{cat.count}</span>}
+                        {cat && <span className="text-xs text-[var(--tk-mute)]">{cat.count}</span>}
                       </Link>
                     );
                   })}
@@ -87,19 +87,19 @@ export function TkMobileNav({ items, categories }: { items: MenuLink[]; categori
   }, [open]);
   return (
     <div className="lg:hidden">
-      <button onClick={() => setOpen(true)} className="flex size-10 items-center justify-center rounded-lg border border-[var(--tk-line)] text-[var(--tk-head)]" aria-label="Buka navigasi" aria-expanded={open}>
+      <button onClick={() => setOpen(true)} className="flex size-9 items-center justify-center rounded-full border border-[var(--tk-line)] text-[var(--tk-head)]" aria-label="Buka navigasi" aria-expanded={open}>
         <Menu className="size-4" />
       </button>
       {open && createPortal(
         <div className="tk-vars fixed inset-0 z-[60] overflow-y-auto bg-[var(--tk-bg)] px-5 py-5">
           <div className="mb-6 flex items-center justify-between">
-            <span className="text-sm font-medium text-[var(--tk-mute)]">Menu</span>
-            <button onClick={() => setOpen(false)} className="flex size-10 items-center justify-center rounded-lg border border-[var(--tk-line)]" aria-label="Tutup navigasi"><X className="size-4" /></button>
+            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--tk-mute)]">Menu</span>
+            <button onClick={() => setOpen(false)} className="flex size-9 items-center justify-center rounded-full border border-[var(--tk-line)]" aria-label="Tutup navigasi"><X className="size-4" /></button>
           </div>
           <nav className="space-y-1">
             {menu.map((i) => (
               <div key={i.id}>
-                <Link href={i.url} onClick={() => setOpen(false)} className={`block rounded-lg px-4 py-3 text-base font-medium ${active(i.url) ? "bg-[var(--tk-chip)] text-[var(--tk-head)]" : "text-[var(--tk-head)]"}`}>{i.label}</Link>
+                <Link href={i.url} onClick={() => setOpen(false)} className={`block rounded-xl px-4 py-3 text-base font-semibold ${active(i.url) ? "bg-[var(--tk-accent-soft)] text-[var(--tk-link)]" : "text-[var(--tk-head)]"}`}>{i.label}</Link>
                 {i.children.length > 0 && (
                   <div className="ml-4 border-l border-[var(--tk-line)] pl-3">
                     {i.children.map((c) => <Link key={c.id} href={c.url} onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-[var(--tk-text)]">{c.label}</Link>)}
@@ -217,19 +217,19 @@ export function SearchPalette({ categories }: { categories: Cat[] }) {
       <button
         type="button"
         onClick={show}
-        className="hidden h-9 items-center gap-2 rounded-lg border border-[var(--tk-line)] pl-3 pr-1.5 text-sm text-[var(--tk-mute)] transition-colors hover:bg-[var(--tk-chip)] md:flex"
+        className="hidden h-9 items-center gap-2 rounded-full border border-[var(--tk-line)] bg-[var(--tk-chip)]/60 pl-3 pr-1.5 text-sm text-[var(--tk-mute)] transition-colors hover:border-[var(--tk-link)]/50 md:flex"
       >
         <Search className="size-4" />
-        <span className="pr-3">Cari artikel</span>
+        <span className="pr-3">Cari artikel…</span>
         <kbd className="rounded-md border border-[var(--tk-line)] px-1.5 py-0.5 font-sans text-[10px] text-[var(--tk-mute)]">{isMac ? "⌘K" : "Ctrl K"}</kbd>
       </button>
-      <button type="button" onClick={show} className="flex size-10 items-center justify-center rounded-lg border border-[var(--tk-line)] text-[var(--tk-head)] md:hidden" aria-label="Cari artikel">
+      <button type="button" onClick={show} className="flex size-9 items-center justify-center rounded-full border border-[var(--tk-line)] text-[var(--tk-head)] md:hidden" aria-label="Cari artikel">
         <Search className="size-4" />
       </button>
 
       {open && createPortal(
-        <div className="tk-vars fixed inset-0 z-[70] flex items-start justify-center bg-black/60 px-4 pt-[12vh] backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-          <div role="dialog" aria-modal="true" aria-label="Pencarian artikel" className="w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--tk-line)] bg-[var(--tk-card)] shadow-[0_8px_24px_rgba(0,0,0,0.24)]">
+        <div className="tk-vars fixed inset-0 z-[70] flex items-start justify-center bg-[#020617]/70 px-4 pt-[12vh] backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+          <div role="dialog" aria-modal="true" aria-label="Pencarian artikel" className="w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--tk-line)] bg-[var(--tk-card)] shadow-2xl shadow-black/50">
             <div className="flex items-center gap-3 border-b border-[var(--tk-line)] px-4">
               <Search className="size-4 shrink-0 text-[var(--tk-mute)]" />
               <input
@@ -238,7 +238,7 @@ export function SearchPalette({ categories }: { categories: Cat[] }) {
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 onKeyDown={onKeyDown}
-                placeholder="Cari artikel"
+                placeholder="Cari tutorial, tips, kategori…"
                 aria-label="Kata kunci"
                 className="h-14 flex-1 bg-transparent text-[15px] text-[var(--tk-head)] outline-none placeholder:text-[var(--tk-mute)]"
               />
@@ -248,13 +248,13 @@ export function SearchPalette({ categories }: { categories: Cat[] }) {
             <div className="tk-toc max-h-[60vh] overflow-y-auto p-2.5 sm:p-3">
               {!searching && (
                 <>
-                  <p className="mb-3 text-[13px] font-medium text-[var(--tk-mute)]">Telusuri kategori</p>
+                  <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.15em] text-[var(--tk-mute)]">Telusuri kategori</p>
                   <div className="flex flex-wrap gap-2">
                     {categories.map((c, i) => {
                       const v = catVisual(c, i);
                       return (
-                        <Link key={c.slug} href={`/category/${c.slug}`} onClick={close} className="flex h-9 items-center gap-2 rounded-lg border border-[var(--tk-line)] px-3 text-sm text-[var(--tk-head)] transition-colors hover:bg-[var(--tk-chip)]">
-                          <v.Icon className="size-4 text-[var(--tk-mute)]" strokeWidth={1.5} />
+                        <Link key={c.slug} href={`/category/${c.slug}`} onClick={close} className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide transition hover:brightness-125" style={{ background: tint(v.color, 14), color: v.color }}>
+                          <span className="font-bold">{c.name.slice(0, 1).toUpperCase()}</span>
                           {c.name}
                         </Link>
                       );
@@ -266,11 +266,13 @@ export function SearchPalette({ categories }: { categories: Cat[] }) {
               {searching && results.length > 0 && (
                 <ul ref={listRef} className="space-y-1" role="listbox">
                   {results.map((r, i) => {
+                    const catIdx = r.category ? categories.findIndex((c) => c.slug === r.category!.slug) : -1;
+                    const v = r.category ? catVisual(r.category, Math.max(0, catIdx)) : null;
                     const on = i === idx;
                     return (
                       <li key={r.url} role="option" aria-selected={on} data-idx={i}>
-                        <Link href={r.url} onClick={close} onMouseEnter={() => setIdx(i)} className={`flex items-start gap-3.5 rounded-xl p-3 transition-colors ${on ? "bg-[var(--tk-chip)]" : ""}`}>
-                          <span className="block aspect-video w-20 shrink-0 overflow-hidden rounded-md bg-[var(--tk-line)]">
+                        <Link href={r.url} onClick={close} onMouseEnter={() => setIdx(i)} className={`flex items-start gap-3.5 rounded-xl p-3 transition-colors ${on ? "bg-[var(--tk-accent-soft)] ring-1 ring-[var(--tk-link)]/20" : "hover:bg-[var(--tk-chip)]/25"}`}>
+                          <span className="block h-[46px] w-20 shrink-0 overflow-hidden rounded-md border border-[var(--tk-line)] bg-[var(--tk-chip)]">
                             {r.thumb ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img src={r.thumb} alt="" loading="lazy" className="size-full object-cover" />
@@ -279,10 +281,13 @@ export function SearchPalette({ categories }: { categories: Cat[] }) {
                             )}
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="line-clamp-2 text-[15px] font-medium leading-snug text-[var(--tk-head)]"><Marked text={r.title} query={q} /></span>
+                            {r.category && v && (
+                              <span className="mb-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide" style={{ background: tint(v.color, 16), color: v.color }}>{r.category.name}</span>
+                            )}
+                            <span className="line-clamp-2 text-[15px] font-semibold leading-snug text-[var(--tk-head)]"><Marked text={r.title} query={q} /></span>
                             {r.excerpt && <span className="mt-1 line-clamp-1 text-xs text-[var(--tk-mute)]"><Marked text={r.excerpt} query={q} /></span>}
-                            <span className="tk-meta mt-1 block">
-                              {[r.category?.name, resultDate(r.publishedAt), `${r.readingMinutes} menit`].filter(Boolean).join(" / ")}
+                            <span className="mt-1 block text-[11px] text-[var(--tk-mute)]/80">
+                              {[resultDate(r.publishedAt), `${r.readingMinutes} mnt baca`].filter(Boolean).join("  ·  ")}
                             </span>
                           </span>
                           {on && <CornerDownLeft className="mt-8 size-3.5 shrink-0 text-[var(--tk-link)]" aria-hidden />}
@@ -291,7 +296,7 @@ export function SearchPalette({ categories }: { categories: Cat[] }) {
                     );
                   })}
                   <li role="option" aria-selected={idx === results.length} data-idx={results.length}>
-                    <Link href={`/search?q=${encodeURIComponent(q.trim())}`} onClick={close} onMouseEnter={() => setIdx(results.length)} className={`block rounded-xl px-3 py-2.5 text-sm font-medium text-[var(--tk-link)] ${idx === results.length ? "bg-[var(--tk-chip)]" : ""}`}>
+                    <Link href={`/search?q=${encodeURIComponent(q.trim())}`} onClick={close} onMouseEnter={() => setIdx(results.length)} className={`block rounded-xl px-3 py-2.5 text-sm font-medium text-[var(--tk-link)] ${idx === results.length ? "bg-[var(--tk-accent-soft)]" : ""}`}>
                       Lihat semua {total} hasil untuk “{q.trim()}” →
                     </Link>
                   </li>
@@ -299,7 +304,7 @@ export function SearchPalette({ categories }: { categories: Cat[] }) {
               )}
             </div>
 
-            <div className="flex items-center justify-between border-t border-[var(--tk-line)] px-4 py-2.5 text-xs text-[var(--tk-mute)]">
+            <div className="flex items-center justify-between border-t border-[var(--tk-line)] px-4 py-2.5 text-[11px] text-[var(--tk-mute)]">
               <span className="flex items-center gap-3">
                 <span className="flex items-center gap-1"><kbd className="rounded border border-[var(--tk-line)] px-1">↑</kbd><kbd className="rounded border border-[var(--tk-line)] px-1">↓</kbd> navigasi</span>
                 <span className="flex items-center gap-1"><kbd className="rounded border border-[var(--tk-line)] px-1"><CornerDownLeft className="inline size-2.5" /></kbd> buka</span>
@@ -337,13 +342,13 @@ export function Toc({ items }: { items: { id: string; text: string; level: numbe
   }, [active]);
   return (
     <nav aria-label="Daftar isi" className="tk-toc sticky top-20 max-h-[calc(100vh-6.5rem)] overflow-y-auto pr-3">
-      <p className="mb-3 text-[13px] font-medium text-[var(--tk-mute)]">Daftar isi</p>
+      <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--tk-mute)]">Daftar isi</p>
       <ol ref={listRef} className="space-y-0.5 border-l border-[var(--tk-line)] text-[13px] leading-snug">
         {items.map((i) => (
           <li key={i.id} data-id={i.id}>
             <a
               href={`#${i.id}`}
-              className={`-ml-px block border-l py-1.5 transition-colors ${i.level === 3 ? "pl-7" : "pl-4"} ${active === i.id ? "border-[var(--tk-link)] text-[var(--tk-head)]" : "border-transparent text-[var(--tk-mute)] hover:text-[var(--tk-head)]"}`}
+              className={`-ml-px block border-l-2 py-1.5 transition-colors ${i.level === 3 ? "pl-7" : "pl-4"} ${active === i.id ? "border-[var(--tk-link)] font-medium text-[var(--tk-link)]" : "border-transparent text-[var(--tk-mute)] hover:text-[var(--tk-head)]"}`}
             >
               {i.text}
             </a>

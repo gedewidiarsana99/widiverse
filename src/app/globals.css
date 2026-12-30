@@ -254,7 +254,7 @@
 .cms-newsletter__button { margin-top: 1rem; }
 .cms-newsletter__done { margin-top: 1rem; font-weight: 600; }
 .cms-newsletter__error { flex-basis: 100%; margin-top: .5rem; color: #dc2626; font-size: .9rem; }
-.cms-reading-progress { position: fixed; inset: 0 0 auto 0; height: 2px; z-index: 60; transform-origin: 0 50%; background: var(--tk-link, var(--primary)); pointer-events: none; transition: transform .1s linear; }
+.cms-reading-progress { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 60; transform-origin: 0 50%; background: var(--primary); pointer-events: none; transition: transform .1s linear; }
 
 /* Custom content fields above an entry's content (src/modules/entries/queries.ts → fieldsHtml). */
 .cms-fields {
