@@ -65,5 +65,5 @@ export function SitePlugins({ readingProgress, copyCode }: { readingProgress: bo
   }, []);
 
   if (!readingProgress) return null;
-  return <div ref={bar} hidden className="cms-reading-progress" style={{ transform: "scaleX(0)" }} aria-hidden />;
+  return <div ref={bar} hidden className="cms-reading-progress tk-vars" style={{ transform: "scaleX(0)" }} aria-hidden />;
 }
