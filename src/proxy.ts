@@ -6,11 +6,13 @@
  * Hidden paths are rewritten to a path that renders the site's normal 404 page,
  * so they look exactly like any other missing page.
  *
- * Also sets the Content-Security-Policy (src/lib/csp.ts) on every page.
+ * Also sets the Content-Security-Policy (src/lib/csp.ts) on every page, and passes
+ * the requested path to the site layout (www redirect, src/lib/canonical-host.ts).
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { adminSlug, loginSlug } from "@/lib/admin-path";
 import { contentSecurityPolicy } from "@/lib/csp";
+import { REQUEST_PATH_HEADER } from "@/lib/canonical-host";
 
 const HIDDEN = "/__cms-not-found";
 
@@ -44,13 +46,17 @@ export function proxy(req: NextRequest) {
 function route(req: NextRequest) {
   const admin = adminSlug();
   const login = loginSlug();
-  if (!admin && !login) return NextResponse.next();
-
+  // Second pass of a rewrite: the headers were already set in the first one.
   if (req.headers.get(TOKEN_HEADER) === TOKEN) return NextResponse.next();
 
   const { pathname, search } = req.nextUrl;
+  const forward = new Headers(req.headers);
+  forward.set(REQUEST_PATH_HEADER, pathname + search);
+  const pass = () => NextResponse.next({ request: { headers: forward } });
+  if (!admin && !login) return pass();
+
   const rewrite = (path: string) => {
-    const headers = new Headers(req.headers);
+    const headers = new Headers(forward);
     headers.set(TOKEN_HEADER, TOKEN);
     return NextResponse.rewrite(new URL(path, req.url), { request: { headers } });
   };
@@ -76,7 +82,7 @@ function route(req: NextRequest) {
     return hide();
   }
 
-  return NextResponse.next();
+  return pass();
 }
 
 export const config = {

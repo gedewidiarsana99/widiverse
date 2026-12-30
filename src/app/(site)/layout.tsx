@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { headers } from "next/headers";
+import { notFound, permanentRedirect } from "next/navigation";
+import { canonicalRedirect, REQUEST_PATH_HEADER } from "@/lib/canonical-host";
 import { getPublicSite } from "@/lib/tenant";
 import { getSettings } from "@/lib/settings";
 import { getSiteContext } from "@/modules/public/queries";
@@ -33,6 +35,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
   const site = await getPublicSite();
   if (!site) notFound();
+  const to = canonicalRedirect((await getSettings(site.id)).general.siteUrl, site.host, (await headers()).get(REQUEST_PATH_HEADER));
+  if (to) permanentRedirect(to);
   const [ctx, s] = await Promise.all([getSiteContext(site), getSettings(site.id)]);
   const theme = getThemeModule(ctx.codeTheme);
   const ga = s.analytics.googleAnalyticsId;

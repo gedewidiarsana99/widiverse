@@ -15,7 +15,7 @@ import type { TermInput } from "@/modules/taxonomy/actions";
 
 export type Term = { id: string; name: string; slug: string; description: string | null; count: number; depth?: number; parentId?: string | null; imageId?: string | null; imageUrl?: string | null };
 
-export function TermManager({ kind, terms, save, remove }: { kind: "category" | "tag"; terms: Term[]; save: (v: TermInput) => Promise<ActionResult>; remove: (id: string) => Promise<ActionResult> }) {
+export function TermManager({ kind, terms, save, remove }: { kind: "category" | "tag"; terms: Term[]; save: (v: TermInput) => Promise<ActionResult<unknown>>; remove: (id: string) => Promise<ActionResult> }) {
   const [editing, setEditing] = useState<Term | null>(null);
   const [image, setImage] = useState<ImageRef>(null);
   const [pending, start] = useTransition();
@@ -37,7 +37,7 @@ export function TermManager({ kind, terms, save, remove }: { kind: "category" | 
   );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
+    <div className="grid gap-6 lg:grid-cols-[300px_1fr] xl:grid-cols-[340px_1fr]">
       <Card className="h-fit">
         <CardHeader><CardTitle>{editing ? `Edit ${label}` : `Tambah ${label}`}</CardTitle></CardHeader>
         <CardContent>
@@ -66,13 +66,13 @@ export function TermManager({ kind, terms, save, remove }: { kind: "category" | 
           <EmptyState icon={<TagsIcon />} title={`Belum ada ${label.toLowerCase()}`} />
         ) : (
           <Table>
-            <THead><tr><TH>Nama</TH><TH className="hidden sm:table-cell">Slug</TH><TH className="hidden md:table-cell">Deskripsi</TH><TH>Artikel</TH><TH /></tr></THead>
+            <THead><tr><TH>Nama</TH><TH className="hidden sm:table-cell">Slug</TH><TH className="hidden md:table-cell lg:hidden xl:table-cell">Deskripsi</TH><TH>Artikel</TH><TH /></tr></THead>
             <TBody>
               {terms.map((t) => (
                 <TR key={t.id}>
                   <TD className="font-medium" style={{ paddingLeft: 16 + (t.depth ?? 0) * 18 }}>{(t.depth ?? 0) > 0 && <span className="text-muted-foreground">└ </span>}{t.name}</TD>
                   <TD className="hidden font-mono text-xs text-muted-foreground sm:table-cell">{t.slug}</TD>
-                  <TD className="hidden max-w-xs truncate text-muted-foreground md:table-cell">{t.description || "—"}</TD>
+                  <TD className="hidden max-w-xs truncate text-muted-foreground md:table-cell lg:hidden xl:table-cell">{t.description || "—"}</TD>
                   <TD>{t.count}</TD>
                   <TD className="whitespace-nowrap text-right">
                     <Button variant="ghost" size="icon" onClick={() => edit(t)} aria-label="Edit"><Pencil /></Button>

@@ -7,7 +7,7 @@ import { cn, formatBytes } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { EmptyState, Skeleton } from "@/components/ui/card";
-import { createFolderAction, deleteFolderAction, deleteMediaAction, moveMediaAction, renameFolderAction, updateMediaAction } from "@/modules/media/actions";
+import { createFolderAction, deleteFolderAction, deleteMediaAction, mediaUsageAction, moveMediaAction, renameFolderAction, updateMediaAction } from "@/modules/media/actions";
 
 export type MediaItem = {
   id: string; url: string; filename: string; originalName: string; mimeType: string; kind: string; size: number;
@@ -211,8 +211,14 @@ function MediaDetails({ item, mode, tree, onSelect, onSaved, onDeleted, onMoved 
       if (r.ok) { toast.success(r.message); onSaved({ ...item, ...form }); } else toast.error(r.error);
     });
   const remove = () => {
-    if (!confirm(`Hapus “${item.filename}” secara permanen? File akan dihapus dari penyimpanan.`)) return;
     start(async () => {
+      const usage = await mediaUsageAction(item.id);
+      if (!usage.ok) return void toast.error(usage.error);
+      const used = usage.data ?? [];
+      const warning = used.length
+        ? `PERHATIAN: “${item.filename}” masih dipakai di:\n\n${used.slice(0, 8).map((u) => `• ${u}`).join("\n")}${used.length > 8 ? `\n• dan ${used.length - 8} lainnya` : ""}\n\nJika dihapus, gambar atau tautan di tempat itu akan rusak. File tidak bisa dikembalikan. Tetap hapus?`
+        : `“${item.filename}” tidak ditemukan dipakai di konten situs. Hapus secara permanen? File tidak bisa dikembalikan.`;
+      if (!confirm(warning)) return;
       const r = await deleteMediaAction(item.id);
       if (r.ok) { toast.success(r.message); onDeleted(item.id); } else toast.error(r.error);
     });

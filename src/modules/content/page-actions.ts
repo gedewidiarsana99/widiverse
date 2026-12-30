@@ -12,6 +12,7 @@ import type { ActionResult } from "@/lib/utils";
 import { pageInputSchema, zodFieldErrors, type PageInput } from "./schemas";
 import { parseDate, saveRevision, uniqueSlug } from "./helpers";
 import { revalidate } from "@/lib/public-cache";
+import { redirectMovedPath, wasPublic } from "@/modules/seo/auto-redirect";
 
 function fail(e: unknown): ActionResult<never> {
   if (e instanceof PermissionError) return { ok: false, error: e.message };
@@ -49,6 +50,7 @@ export async function savePageAction(input: PageInput): Promise<ActionResult<{ i
       const [row] = await db.insert(pages).values({ ...values, siteId: ctx.site.id, authorId: ctx.user.id }).returning({ id: pages.id });
       id = row.id;
     }
+    const moved = !!existing && existing.slug !== slug && (await redirectMovedPath(ctx.site.id, `/${existing.slug}`, `/${slug}`, wasPublic(existing)));
     await saveRevision({ siteId: ctx.site.id, entityType: "page", entityId: id, authorId: ctx.user.id, title: v.title, content });
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: existing ? "page.updated" : "page.created", entityType: "page", entityId: id, summary: `${existing ? "Memperbarui" : "Membuat"} halaman “${v.title}”` });
     if (status === "published") {
@@ -57,7 +59,7 @@ export async function savePageAction(input: PageInput): Promise<ActionResult<{ i
       after(() => dispatchWebhook(siteId, event, { id, title: v.title, slug, status }));
     }
     revalidate("/", "layout");
-    return { ok: true, data: { id, slug, status }, message: "Halaman tersimpan" };
+    return { ok: true, data: { id, slug, status }, message: moved ? "Halaman tersimpan. Alamat lama dialihkan otomatis." : "Halaman tersimpan" };
   } catch (e) {
     return fail(e);
   }

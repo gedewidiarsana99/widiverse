@@ -19,6 +19,9 @@ import { slugify, stripHtml, truncate, type ActionResult } from "@/lib/utils";
 import { postInputSchema, zodFieldErrors, type PostInput } from "./schemas";
 import { parseDate, saveRevision, uniqueSlug } from "./helpers";
 import { revalidate } from "@/lib/public-cache";
+import { postPath } from "@/lib/permalink";
+import { getSettings } from "@/lib/settings";
+import { redirectMovedPath, wasPublic } from "@/modules/seo/auto-redirect";
 
 function fail(e: unknown): ActionResult<never> {
   if (e instanceof PermissionError) return { ok: false, error: e.message };
@@ -142,6 +145,13 @@ export async function savePostAction(input: PostInput): Promise<ActionResult<{ i
       return postId;
     });
 
+    // A new slug must not break links and search results that use the old one.
+    let moved = false;
+    if (existing && existing.slug !== slug) {
+      const structure = (await getSettings(ctx.site.id)).writing.permalinkStructure;
+      moved = await redirectMovedPath(ctx.site.id, postPath(existing, structure), postPath({ slug, publishedAt }, structure), wasPublic(existing));
+    }
+
     await saveRevision({ siteId: ctx.site.id, entityType: "post", entityId: id, authorId: ctx.user.id, title: v.title, excerpt, content });
     await db.delete(postRevisions).where(and(eq(postRevisions.entityId, id), eq(postRevisions.isAutosave, true)));
     await logActivity({
@@ -176,7 +186,39 @@ export async function savePostAction(input: PostInput): Promise<ActionResult<{ i
     }
     revalidatePublic();
     revalidate("/admin/posts");
-    return { ok: true, data: { id, slug, status }, message: status === "published" ? "Artikel diterbitkan" : status === "scheduled" ? "Artikel dijadwalkan" : status === "pending" && existing?.status !== "pending" ? "Dikirim untuk review" : "Tersimpan" };
+    return { ok: true, data: { id, slug, status }, message: (status === "published" ? (existing?.status === "published" ? "Artikel diperbarui" : "Artikel diterbitkan") : status === "scheduled" ? "Artikel dijadwalkan" : status === "pending" && existing?.status !== "pending" ? "Dikirim untuk review" : "Tersimpan") + (moved ? ". Alamat lama dialihkan otomatis." : "") };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/**
+ * Starts a new draft from an existing article: text, featured image, categories
+ * and tags. What belongs to the original only (date, SEO texts, excerpt, series,
+ * translations, comments, views) is left out.
+ */
+export async function duplicatePostAction(id: string): Promise<ActionResult<{ id: string }>> {
+  try {
+    const ctx = await assertPermission("posts.create");
+    const [src] = await db.select().from(posts).where(and(eq(posts.id, id), eq(posts.siteId, ctx.site.id))).limit(1);
+    if (!src) throw new PermissionError("Artikel tidak ditemukan.");
+    if (src.authorId !== ctx.user.id && !ctx.can("posts.edit_any") && !(await isCoAuthor(src.id, ctx.user.id))) throw new PermissionError("Anda tidak boleh menduplikat artikel ini.");
+    const title = `${src.title.replace(/ \(salinan\)$/, "").slice(0, 235)} (salinan)`;
+    const slug = await uniqueSlug(ctx.site.id, title);
+    const newId = await db.transaction(async (tx) => {
+      const [row] = await tx.insert(posts).values({
+        siteId: ctx.site.id, authorId: ctx.user.id, title, slug, content: src.content, status: "draft",
+        featuredImageId: src.featuredImageId, allowComments: src.allowComments, language: src.language,
+      }).returning({ id: posts.id });
+      const cats = await tx.select({ categoryId: postCategories.categoryId }).from(postCategories).where(eq(postCategories.postId, src.id));
+      if (cats.length) await tx.insert(postCategories).values(cats.map((c) => ({ ...c, postId: row.id })));
+      const tagRows = await tx.select({ tagId: postTags.tagId }).from(postTags).where(eq(postTags.postId, src.id));
+      if (tagRows.length) await tx.insert(postTags).values(tagRows.map((t) => ({ ...t, postId: row.id })));
+      return row.id;
+    });
+    await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "post.created", entityType: "post", entityId: newId, summary: `Menduplikat artikel “${src.title}”` });
+    revalidate("/admin/posts");
+    return { ok: true, data: { id: newId }, message: "Salinan dibuat sebagai draf" };
   } catch (e) {
     return fail(e);
   }

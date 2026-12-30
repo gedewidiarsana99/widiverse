@@ -51,7 +51,7 @@ const Sep = () => <span className="mx-1 h-5 w-px bg-border" />;
 export function RichTextEditor({ value, onChange, placeholder }: Props) {
   const [sourceMode, setSourceMode] = useState(false);
   const [source, setSource] = useState(value);
-  const [dialog, setDialog] = useState<null | "link" | "youtube" | "markdown" | "caption" | "imageUrl" | "block">(null);
+  const [dialog, setDialog] = useState<null | "link" | "youtube" | "markdown" | "caption" | "alt" | "imageUrl" | "block">(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [, force] = useState(0);
 
@@ -96,7 +96,7 @@ export function RichTextEditor({ value, onChange, placeholder }: Props) {
 
   return (
     <div className="rounded-xl border bg-background">
-      <div className="sticky top-14 z-10 flex flex-wrap items-center gap-0.5 rounded-t-xl border-b bg-background/95 px-2 py-1.5 backdrop-blur">
+      <div className="sticky top-[var(--editor-top,3.5rem)] z-10 flex flex-wrap items-center gap-0.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[&_button]:shrink-0 rounded-t-xl border-b bg-background/95 px-2 py-1.5 backdrop-blur">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button type="button" disabled={sourceMode} className="flex h-8 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted disabled:opacity-40">
@@ -169,12 +169,15 @@ export function RichTextEditor({ value, onChange, placeholder }: Props) {
               <button type="button" title="Gambar" className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"><ImagePlus className="size-4" /></button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              <DropdownMenuItem onSelect={() => setPickerOpen(true)}>Dari Media Library</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setPickerOpen(true)}>Dari Media</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setDialog("imageUrl")}>Dari URL</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           {editor.isActive("figure") || editor.isActive("image") ? (
             <ToolButton title="Keterangan gambar (caption)" onClick={() => setDialog("caption")}><Captions /></ToolButton>
+          ) : null}
+          {editor.isActive("figure") || editor.isActive("image") ? (
+            <ToolButton title="Teks alt gambar" onClick={() => setDialog("alt")}><span className="text-[11px] font-bold">ALT</span></ToolButton>
           ) : null}
           <ToolButton title="Embed YouTube" onClick={() => setDialog("youtube")}><Youtube /></ToolButton>
           <ToolButton title="Sisipkan blok" onClick={() => setDialog("block")}><Blocks /></ToolButton>
@@ -226,8 +229,8 @@ export function RichTextEditor({ value, onChange, placeholder }: Props) {
 }
 
 function EditorDialogs({ editor, dialog, close }: { editor: Editor; dialog: string | null; close: () => void }) {
-  const titles: Record<string, string> = { link: "Sisipkan tautan", youtube: "Embed video YouTube", imageUrl: "Gambar dari URL", caption: "Keterangan gambar", markdown: "Impor Markdown", block: "Sisipkan blok" };
-  const initial = dialog === "link" ? (editor.getAttributes("link").href ?? "") : dialog === "caption" ? (editor.getAttributes("figure").caption ?? "") : "";
+  const titles: Record<string, string> = { link: "Sisipkan tautan", youtube: "Embed video YouTube", imageUrl: "Gambar dari URL", caption: "Keterangan gambar", alt: "Teks alt gambar", markdown: "Impor Markdown", block: "Sisipkan blok" };
+  const initial = dialog === "link" ? (editor.getAttributes("link").href ?? "") : dialog === "caption" ? (editor.getAttributes("figure").caption ?? "") : dialog === "alt" ? (editor.getAttributes(editor.isActive("figure") ? "figure" : "image").alt ?? "") : "";
   return (
     <Dialog open={!!dialog} onOpenChange={(o) => !o && close()}>
       {dialog && (
@@ -287,6 +290,9 @@ function DialogForm({ editor, dialog, initial, close }: { editor: Editor; dialog
           editor.chain().focus().deleteSelection().setFigure({ src, alt, caption: v }).run();
         } else editor.chain().focus().updateFigureCaption(v).run();
         break;
+      case "alt":
+        editor.chain().focus().updateAttributes(editor.isActive("figure") ? "figure" : "image", { alt: v }).run();
+        break;
       case "markdown":
         if (v) editor.chain().focus().insertContent(v).run(); // tiptap-markdown parses markdown on insert
         break;
@@ -299,8 +305,8 @@ function DialogForm({ editor, dialog, initial, close }: { editor: Editor; dialog
       {dialog === "markdown" ? (
         <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={12} className="font-mono text-xs" placeholder={"# Judul\n\nParagraf dengan **tebal** dan [tautan](https://example.com)"} autoFocus />
       ) : (
-        <Field label={dialog === "caption" ? "Caption" : "URL"}>
-          <Input value={text} onChange={(e) => setText(e.target.value)} autoFocus placeholder={dialog === "youtube" ? "https://www.youtube.com/watch?v=…" : dialog === "caption" ? "Tulis keterangan…" : "https://"} />
+        <Field label={dialog === "caption" ? "Caption" : dialog === "alt" ? "Teks alt" : "URL"} hint={dialog === "alt" ? "Jelaskan isi gambar, untuk Google dan pembaca layar." : undefined}>
+          <Input value={text} onChange={(e) => setText(e.target.value)} autoFocus placeholder={dialog === "youtube" ? "https://www.youtube.com/watch?v=…" : dialog === "caption" ? "Tulis keterangan…" : dialog === "alt" ? "mis. Menu klik kanan klasik di Windows 11" : "https://"} />
         </Field>
       )}
       {dialog === "link" && (

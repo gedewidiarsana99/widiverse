@@ -67,6 +67,14 @@ Aturan tambahannya:
   - Artikel terjadwal tampil otomatis tanpa cron, karena filter `isLive()` memeriksa `published_at <= now()`.
   - Revisi disimpan pada setiap save (maksimal 30 per artikel) dan bisa dipulihkan.
   - Autosave menyimpan satu revisi khusus sehingga artikel yang sudah terbit tidak ikut berubah.
+  - Editor (`src/components/admin/use-unsaved.tsx`) membandingkan semua isian dengan yang ada di server, bukan hanya judul dan isi. Selama berbeda, tandanya "Perubahan belum disimpan" dan ada peringatan saat keluar lewat tautan admin, muat ulang, atau tutup tab. Tombol Kembali browser belum dijaga.
+  - Enter di isian mana pun tidak menerbitkan; dari judul, Enter memindahkan kursor ke isi. Konten yang tampil punya tombol "Jadikan Draf" dengan konfirmasi, menggantikan "Simpan Draf".
+  - Bingkai editor (`src/components/admin/editor-shell.tsx`): baris tombol menempel di atas, dan di bawah lebar `xl` panel samping menjadi laci yang dibuka lewat tombol Pengaturan. Ctrl+S menyimpan draf sebagai draf dan memperbarui konten yang sudah tampil; tidak pernah menerbitkan draf.
+  - Pemeriksaan sebelum terbit (`src/app/admin/posts/publish-check.tsx`): isi, kategori, gambar unggulan, teks alt, dan deskripsi. Muncul sebagai dialog saat pertama kali diterbitkan, dan tidak pernah memblokir.
+  - Duplikat (`duplicatePostAction`) menyalin isi, gambar unggulan, kategori, tag, dan bahasa ke draf baru. Tanggal, teks SEO, ringkasan, seri, dan terjemahan tidak ikut.
+  - Setelah autosave membuat draf dari `/posts/new`, alamat browser diganti tanpa memberi tahu router Next.js. Jika router tahu, server action berikutnya memuat halaman edit dan isian yang belum disimpan hilang.
+  - Menu samping (`nav-config.ts`): halaman yang jarang dipakai ada di grup `folded` "Lanjutan", yang terbuka sendiri saat salah satu halamannya dibuka.
+  - Sebelum media dihapus, `src/modules/media/usage.ts` mencari pemakaiannya di artikel, halaman, konten kustom, kategori, blok, widget, tema, pengaturan, newsletter, dan foto profil.
 - **Slug** dibuat otomatis dari judul atau diisi manual, dan dijaga unik di seluruh artikel dan halaman. Slug yang dipakai sistem (`admin`, `category`, dll.) ditolak.
 - **Permalink:** strukturnya `plain` (`/slug`), `blog` (`/blog/slug`), atau `date` (`/2026/12/slug`), diatur di Pengaturan → Menulis. URL dengan format yang salah dialihkan ke URL kanonis.
 - **Preview:** `/preview/post/[id]` dan `/preview/page/[id]` hanya bisa dibuka oleh pengguna yang boleh mengedit konten tersebut.
@@ -246,12 +254,16 @@ Kartu **Import dari Blogger** di halaman Backup & Restore. Kode ada di `src/modu
 ## 7. SEO
 
 - `src/modules/seo/metadata.ts` menghasilkan `Metadata` Next.js: title template, description, canonical, Open Graph, Twitter card, dan robots (noindex/nofollow per konten maupun global). Verifikasi Search Console juga ditangani di sini.
-- JSON-LD yang dihasilkan: `BlogPosting` + `BreadcrumbList` di artikel, dan `WebSite` + `SearchAction` di beranda. Akordeon tanya jawab (`<details class="faq">`) menghasilkan `FAQPage`.
+- JSON-LD yang dihasilkan: `BlogPosting` + `BreadcrumbList` di artikel, dan `WebSite` + `SearchAction` + `Organization` (logo, akun sosial) di beranda. Akordeon tanya jawab (`<details class="faq">`) menghasilkan `FAQPage`.
 - **Pemeriksa tautan rusak** (`src/modules/links/service.ts`, kartu di SEO & Redirect): memeriksa tautan dan gambar di artikel/halaman terbit, seminggu sekali lewat cron atau manual.
   - Tautan internal dicek ke database dan penyimpanan. Tautan luar diminta dengan HEAD lalu GET, 5 sekaligus, batas waktu 10 detik, maksimal 2.000 tautan per situs.
   - Alamat jaringan internal ditolak, termasuk lewat pengalihan. Jawaban 401/403/429 tidak dianggap rusak karena biasanya menolak bot.
 - `/sitemap.xml`, `/robots.txt`, dan `/feed.xml` (RSS 2.0) dibuat per situs.
+- Kategori dan tag tanpa artikel terbit diberi `noindex` dan tidak masuk sitemap. Begitu ada artikel, keduanya otomatis kembali.
+- **Satu alamat** (`src/lib/canonical-host.ts`): `www.contoh.com` dan `contoh.com` dialihkan (308) ke yang tertulis di Pengaturan → URL website. Jangan pasang pengalihan sebaliknya di hosting, karena keduanya akan saling mengalihkan tanpa henti.
+- **Gambar di dalam artikel** (`src/modules/media/responsive.ts`) mendapat `srcset`, ukuran, dan lazy loading saat halaman dirender; isi artikel di database tidak diubah.
 - **Redirect manager:** redirect 301 dikirim sebagai HTTP **308** dan 302 sebagai **307** (perilaku `permanentRedirect`/`redirect` di Next.js). Mesin pencari memperlakukannya setara. Redirect dicek hanya ketika route publik tidak menemukan konten, jadi tidak membebani request lain.
+- **Slug berubah** (`src/modules/seo/auto-redirect.ts`): mengganti slug artikel, halaman, konten kustom, kategori, atau tag yang sudah tampil otomatis membuat redirect 301 dari alamat lama. Ganti slug berkali-kali tetap satu langkah, dan kembali ke slug awal tidak membuat putaran. Draf tidak dibuatkan redirect.
 - Saran internal link (`internal-links.ts`) mencari artikel lain yang judulnya relevan untuk ditautkan.
 - Editor menampilkan pratinjau SERP beserta penghitung panjang title dan description.
 

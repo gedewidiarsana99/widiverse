@@ -47,6 +47,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ id: s
       currentUserId={ctx.user.id}
       canEditCoAuthors={post.authorId === ctx.user.id || ctx.can("posts.edit_any")}
       revisions={data.revisions}
+      canCreateCategory={ctx.can("taxonomy.manage")}
       canPublish={ctx.can("posts.publish")}
       canChangeAuthor={ctx.can("posts.edit_any")}
       autosaveSeconds={settings.writing.autosaveSeconds}

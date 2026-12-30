@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   BarChart3, Blocks, DatabaseBackup, FileText, Globe, History, Image, Inbox, Languages, Layers, LayoutDashboard, Mail, LayoutGrid, Menu, MessageSquare, Palette, Puzzle, Search, Settings, Shapes,
-  SlidersHorizontal, StickyNote, Users, Webhook, X, ExternalLink, type LucideIcon,
+  ChevronDown, SlidersHorizontal, StickyNote, Users, Webhook, X, ExternalLink, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { NavGroup } from "./nav-config";
@@ -17,6 +17,8 @@ const ICONS: Record<string, LucideIcon> = {
 export function AdminSidebar({ nav, siteName, pendingComments, newMessages = 0 }: { nav: NavGroup[]; siteName: string; pendingComments: number; newMessages?: number }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  // Folded groups the user opened or closed; otherwise one opens when its page is shown.
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
   const isActive = (href: string) => (href === adminUrl("/admin") ? pathname === adminUrl("/admin") : pathname === href || pathname.startsWith(href + "/"));
 
   const content = (
@@ -31,10 +33,18 @@ export function AdminSidebar({ nav, siteName, pendingComments, newMessages = 0 }
         </Link>
       </div>
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-        {nav.map((group, gi) => (
+        {nav.map((group, gi) => {
+          const label = group.label ?? "";
+          const shown = !group.folded || (folds[label] ?? group.items.some((i) => isActive(i.href)));
+          const heading = "px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80";
+          return (
           <div key={gi}>
-            {group.label && <p className="mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">{group.label}</p>}
-            <ul className="space-y-0.5">
+            {group.folded ? (
+              <button type="button" aria-expanded={shown} onClick={() => setFolds({ ...folds, [label]: !shown })} className={cn(heading, "mb-1 flex w-full items-center justify-between rounded-md py-1.5 hover:bg-muted hover:text-foreground")}>
+                {label} <ChevronDown className={cn("size-3.5 transition-transform", !shown && "-rotate-90")} />
+              </button>
+            ) : label && <p className={cn(heading, "mb-1.5")}>{label}</p>}
+            {shown && <ul className="space-y-0.5">
               {group.items.map((item) => {
                 const Icon = ICONS[item.icon] ?? FileText;
                 const active = isActive(item.href) || item.children?.some((c) => isActive(c.href));
@@ -75,9 +85,10 @@ export function AdminSidebar({ nav, siteName, pendingComments, newMessages = 0 }
                   </li>
                 );
               })}
-            </ul>
+            </ul>}
           </div>
-        ))}
+          );
+        })}
       </nav>
     </div>
   );

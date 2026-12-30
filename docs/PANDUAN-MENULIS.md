@@ -368,6 +368,7 @@ Di editor isinya selalu terbuka; di situs pembaca mengkliknya untuk membuka.
 |---|---|
 | Tebal / miring / garis bawah | `Ctrl+B` / `Ctrl+I` / `Ctrl+U` |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
+| Simpan (draf tetap draf, artikel terbit diperbarui) | `Ctrl+S` |
 | Baris baru dalam paragraf yang sama | `Shift+Enter` |
 | Masuk / keluar sub-daftar | `Tab` / `Shift+Tab` |
 | Keluar dari kotak atau kutipan | `Enter` di baris kosong terakhir |

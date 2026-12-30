@@ -1,15 +1,16 @@
 "use client";
 import { useState, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Eye, ImagePlus, Loader2, X } from "lucide-react";
+import { ImagePlus, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/input";
 import { RichTextEditor } from "@/components/editor/rich-text-editor";
 import { FeaturedImageBox, Panel, SeoPanel, toLocalInput, type ImageRef, type SeoValue } from "@/components/admin/editor-panels";
 import { MediaPicker } from "@/components/admin/media-picker";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { SaveIndicator, confirmUnpublish, snapshot, titleEnter, useUnsavedWarning } from "@/components/admin/use-unsaved";
+import { EDITOR_FORM, EditorAside, EditorBar, useSaveShortcut } from "@/components/admin/editor-shell";
 import { adminUrl } from "@/lib/admin-path";
 import { slugify, stripHtml, truncate } from "@/lib/utils";
 import { saveEntryAction } from "@/modules/entries/actions";
@@ -54,6 +55,8 @@ function FieldInput({ def, value, onChange }: { def: ContentFieldDef; value: unk
   }
 }
 
+const snap = (v: Value, featured: ImageRef) => snapshot({ ...v, id: null }, featured?.id);
+
 export function EntryEditor({ type, initial, image, siteUrl }: { type: { id: string; key: string; name: string; singular: string; fields: ContentFieldDef[] }; initial: Value | null; image: ImageRef; siteUrl: string }) {
   const router = useRouter();
   const [v, setV] = useState<Value>(initial ?? { title: "", slug: "", content: "", excerpt: "", status: "draft", publishedAt: null, fields: {}, seo: { title: "", description: "", canonical: "", ogImage: "", noindex: false, nofollow: false } });
@@ -61,36 +64,49 @@ export function EntryEditor({ type, initial, image, siteUrl }: { type: { id: str
   const [slugTouched, setSlugTouched] = useState(!!initial);
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [savedStatus, setSavedStatus] = useState(initial ? (initial.publishedAt && new Date(initial.publishedAt) > new Date() && initial.status === "published" ? "scheduled" : initial.status) : "draft");
+  const [panel, setPanel] = useState(false);
   const [pending, start] = useTransition();
+  const [savedSnap, setSavedSnap] = useState(() => snap(v, image));
+  const dirty = snap(v, featured) !== savedSnap;
+  useUnsavedWarning(dirty);
+  const live = savedStatus === "published" || savedStatus === "scheduled";
 
-  const save = (status: Value["status"]) => start(async () => {
-    const r = await saveEntryAction({ ...v, status, typeId: type.id, featuredImageId: featured?.id ?? null });
-    if (!r.ok) { setErrors(r.fieldErrors ?? {}); toast.error(r.error); return; }
-    setErrors({});
-    toast.success(r.message);
-    setV((x) => ({ ...x, id: r.data!.id, slug: r.data!.slug, status }));
-    setSavedStatus(r.message?.includes("dijadwalkan") ? "scheduled" : status);
-    if (!v.id) router.replace(adminUrl(`/admin/entries/${type.key}/${r.data!.id}`));
-    router.refresh();
-  });
+  const save = (status: Value["status"]) => {
+    if (status === "draft" && live && !confirmUnpublish(type.singular)) return;
+    start(async () => {
+      const r = await saveEntryAction({ ...v, status, typeId: type.id, featuredImageId: featured?.id ?? null });
+      if (!r.ok) { setErrors(r.fieldErrors ?? {}); toast.error(r.error); return; }
+      setErrors({});
+      toast.success(r.message);
+      setV((x) => ({ ...x, id: r.data!.id, slug: x.slug === v.slug ? r.data!.slug : x.slug, status }));
+      setSavedSnap(snap({ ...v, slug: r.data!.slug, status }, featured));
+      setSavedStatus(r.message?.includes("dijadwalkan") ? "scheduled" : status);
+      if (!v.id) router.replace(adminUrl(`/admin/entries/${type.key}/${r.data!.id}`));
+      router.refresh();
+    });
+  };
+  // A live entry follows the chosen status; a draft is published.
+  const target: Value["status"] = v.status === "private" ? "private" : live && v.status === "draft" ? "draft" : "published";
+  // Ctrl+S never publishes: a draft stays a draft, a live entry is updated.
+  useSaveShortcut(() => { if (!pending) save(live || savedStatus === "private" ? target : "draft"); });
   const isFuture = v.publishedAt ? new Date(v.publishedAt) > new Date() : false;
   const url = `${siteUrl}/${type.key}/${v.slug || slugify(v.title) || "…"}`;
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); save(v.status === "private" ? "private" : "published"); }} className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button asChild variant="ghost" size="sm"><Link href={adminUrl(`/admin/entries/${type.key}`)}><ArrowLeft /> {type.name}</Link></Button>
-        <StatusBadge status={savedStatus} />
-        <div className="flex-1" />
-        {v.id && <Button asChild variant="outline" size="sm"><Link href={`/preview/entry/${v.id}`} target="_blank"><Eye /> Pratinjau</Link></Button>}
-        <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => save("draft")}>Simpan Draf</Button>
-        <Button type="submit" size="sm" disabled={pending}>{pending && <Loader2 className="animate-spin" />}{v.status === "private" ? "Simpan privat" : isFuture ? "Jadwalkan" : savedStatus === "published" ? "Perbarui" : "Terbitkan"}</Button>
-      </div>
+    <form onSubmit={(e) => e.preventDefault()} className={EDITOR_FORM}>
+      <EditorBar
+        back={adminUrl(`/admin/entries/${type.key}`)} backLabel={type.name} preview={v.id ? `/preview/entry/${v.id}` : undefined}
+        info={<><span className="max-sm:hidden"><StatusBadge status={savedStatus} /></span><SaveIndicator isNew={!v.id} dirty={dirty} saving={pending} /></>}
+        panelOpen={panel} onPanel={() => setPanel(!panel)}
+      >
+        <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={pending} onClick={() => save("draft")}>{live ? "Jadikan Draf" : "Simpan Draf"}</Button>
+        <Button type="button" size="sm" className="min-w-0 shrink" disabled={pending} onClick={() => save(target)}>{pending && <Loader2 className="animate-spin" />}<span className="truncate">{target === "private" ? "Simpan privat" : target === "draft" ? "Jadikan Draf" : isFuture ? "Jadwalkan" : live ? "Perbarui" : "Terbitkan"}</span></Button>
+      </EditorBar>
 
       <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
         <div className="min-w-0 space-y-4">
           <div>
-            <input value={v.title} onChange={(e) => { const title = e.target.value; setV((x) => ({ ...x, title, slug: slugTouched ? x.slug : slugify(title) })); }} placeholder={`Judul ${type.singular.toLowerCase()}`} className="w-full bg-transparent text-3xl font-bold tracking-tight outline-none placeholder:text-muted-foreground/50" aria-label="Judul" />
+            <input value={v.title} onKeyDown={titleEnter} onChange={(e) => { const title = e.target.value; setV((x) => ({ ...x, title, slug: slugTouched ? x.slug : slugify(title) })); }} placeholder={`Judul ${type.singular.toLowerCase()}`} className="w-full bg-transparent text-3xl font-bold tracking-tight outline-none placeholder:text-muted-foreground/50" aria-label="Judul" />
             {errors.title && <p className="text-xs text-destructive">{errors.title[0]}</p>}
             <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
               <span className="shrink-0">Alamat: {siteUrl}/{type.key}/</span>
@@ -121,7 +137,7 @@ export function EntryEditor({ type, initial, image, siteUrl }: { type: { id: str
           </Panel>
         </div>
 
-        <aside className="space-y-4">
+        <EditorAside open={panel} onClose={() => setPanel(false)}>
           <Panel title="Publikasi">
             <Field label="Status">
               <Select value={v.status} onChange={(e) => setV({ ...v, status: e.target.value as Value["status"] })}>
@@ -135,9 +151,9 @@ export function EntryEditor({ type, initial, image, siteUrl }: { type: { id: str
             </Field>
           </Panel>
           <Panel title="Gambar unggulan">
-            <FeaturedImageBox value={featured} onChange={setFeatured} />
+            <FeaturedImageBox value={featured} onChange={setFeatured} editAlt />
           </Panel>
-        </aside>
+        </EditorAside>
       </div>
     </form>
   );

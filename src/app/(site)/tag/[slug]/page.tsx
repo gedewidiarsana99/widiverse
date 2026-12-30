@@ -17,10 +17,12 @@ async function load(slug: string) {
   return { site, tag };
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const r = await load(decodeURIComponent((await params).slug));
   if (!r?.tag) return {};
-  return buildMetadata({ site: r.site, title: `#${r.tag.name}`, description: r.tag.description || `Artikel dengan tag ${r.tag.name}`, path: `/tag/${r.tag.slug}` });
+  const page = Math.max(1, Number((await searchParams).page ?? 1) || 1);
+  const { total } = await listPublishedPosts({ siteId: r.site.id, tagId: r.tag.id, page });
+  return buildMetadata({ site: r.site, title: page > 1 ? `#${r.tag.name} – Halaman ${page}` : `#${r.tag.name}`, description: r.tag.description || `Artikel dengan tag ${r.tag.name}`, path: `/tag/${r.tag.slug}${page > 1 ? `?page=${page}` : ""}`, noindex: !total });
 }
 
 export default async function TagPage({ params, searchParams }: Props) {

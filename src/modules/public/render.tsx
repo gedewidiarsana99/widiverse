@@ -8,6 +8,7 @@ import { ViewTracker } from "@/themes/shared/client";
 import { jsonLd } from "@/modules/seo/metadata";
 import { addInternalLinks } from "@/modules/seo/internal-links";
 import { getSettings } from "@/lib/settings";
+import { responsiveImages } from "@/modules/media/responsive";
 import { readingTime } from "@/lib/utils";
 import { injectContentAds } from "@/lib/ads";
 import { applyContentPlugins, extractFaq, seriesHtml } from "@/lib/plugins";
@@ -38,7 +39,7 @@ export async function renderPost(site: PublicSite, d: PostData, opts: { preview?
   const breadcrumbs = [{ label: "Beranda", href: "/" }, ...(cat ? [{ label: cat.name, href: `/category/${cat.slug}` }] : []), { label: d.post.title }];
   const withBlocks = await expandBlocks(site.id, d.post.content);
   const linked = settings.seo.autoInternalLinks ? await addInternalLinks(site.id, d.post.id, withBlocks) : withBlocks;
-  const linkedHtml = applyContentPlugins(linked, settings.plugins, { kind: "post", url: base + d.url, title: d.post.title, siteUrl: base, themeHasToc: ctx.codeTheme === "tekno", readAlso });
+  const linkedHtml = await responsiveImages(site.id, applyContentPlugins(linked, settings.plugins, { kind: "post", url: base + d.url, title: d.post.title, siteUrl: base, themeHasToc: ctx.codeTheme === "tekno", readAlso }), base, { firstEager: !d.image });
   const faq = extractFaq(withBlocks);
   // No ads in previews or on entries the author opted out (sensitive topics).
   const ads = !opts.preview && !d.post.seo.noAds ? ctx.ads : null;
@@ -109,7 +110,8 @@ export async function renderPage(site: PublicSite, d: PageData, opts: { preview?
   const ads = !opts.preview && !d.page.seo.noAds && ctx.ads?.showOnPages ? ctx.ads : null;
   const { plugins, languages } = await getSettings(site.id);
   const html = switcherHtml(languages.switcherLabel, d.translations) + applyContentPlugins(await expandBlocks(site.id, d.page.content), plugins, { kind: "page", url: `${base}/${d.page.slug}`, title: d.page.title, siteUrl: base, themeHasToc: ctx.codeTheme === "tekno" });
-  const contentHtml = ads ? injectContentAds(html, ads) : html;
+  const responsive = await responsiveImages(site.id, html, base, { firstEager: !d.image });
+  const contentHtml = ads ? injectContentAds(responsive, ads) : responsive;
   return (
     <div lang={d.page.language ?? undefined} style={{ display: "contents" }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: breadcrumbs.map((b, i) => ({ "@type": "ListItem", position: i + 1, name: b.label, item: base + (b.href ?? `/${d.page.slug}`) })) })} />
@@ -134,7 +136,7 @@ export async function renderEntry(site: PublicSite, d: EntryData, opts: { previe
   const base = ctx.baseUrl.replace(/\/$/, "");
   const breadcrumbs = [{ label: "Beranda", href: "/" }, d.type.hasArchive ? { label: d.type.name, href: `/${d.type.key}` } : { label: d.type.name }, { label: d.entry.title }];
   const { plugins } = await getSettings(site.id);
-  const contentHtml = fieldsHtml(d.type.fields, d.entry.fields) + applyContentPlugins(await expandBlocks(site.id, d.entry.content), plugins, { kind: "entry", url: base + d.url, title: d.entry.title, siteUrl: base });
+  const contentHtml = await responsiveImages(site.id, fieldsHtml(d.type.fields, d.entry.fields) + applyContentPlugins(await expandBlocks(site.id, d.entry.content), plugins, { kind: "entry", url: base + d.url, title: d.entry.title, siteUrl: base }), base, { firstEager: !d.image });
   const schema = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",

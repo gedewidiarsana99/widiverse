@@ -7,6 +7,7 @@ import { ArrowLeft, Copy, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
+import { useSaveShortcut } from "@/components/admin/editor-shell";
 import { RichTextEditor } from "@/components/editor/rich-text-editor";
 import { adminUrl } from "@/lib/admin-path";
 import { slugify } from "@/lib/utils";
@@ -31,6 +32,7 @@ export function BlockEditor({ initial }: { initial: Value | null }) {
     if (!v.id) router.replace(adminUrl(`/admin/blocks/${r.data!.id}`));
     router.refresh();
   });
+  useSaveShortcut(() => { if (!pending) save(); });
   const remove = () => {
     if (!v.id || !confirm(`Hapus blok “${v.name}”? Tempat yang memakai ${code} akan kosong.`)) return;
     start(async () => {

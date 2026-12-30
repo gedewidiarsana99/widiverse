@@ -13,6 +13,7 @@ import { slugify, stripHtml, truncate, type ActionResult } from "@/lib/utils";
 import { seoSchema, zodFieldErrors } from "@/modules/content/schemas";
 import { cleanFieldValues, contentTypeSchema, type ContentTypeInput } from "./fields";
 import { revalidate } from "@/lib/public-cache";
+import { redirectMovedPath, wasPublic } from "@/modules/seo/auto-redirect";
 
 function fail(e: unknown): ActionResult<never> {
   if (e instanceof PermissionError) return { ok: false, error: e.message };
@@ -122,6 +123,7 @@ export async function saveEntryAction(input: EntryInput): Promise<ActionResult<{
     let id = existing?.id;
     if (id) await db.update(entries).set(row).where(eq(entries.id, id));
     else [{ id }] = await db.insert(entries).values({ ...row, siteId: ctx.site.id, typeId: type.id, authorId: ctx.user.id }).returning({ id: entries.id });
+    const moved = !!existing && existing.slug !== slug && (await redirectMovedPath(ctx.site.id, `/${type.key}/${existing.slug}`, `/${type.key}/${slug}`, wasPublic(existing)));
 
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: existing ? "entry.updated" : "entry.created", entityType: "entry", entityId: id, summary: `${existing ? "Memperbarui" : "Membuat"} ${type.singular} “${v.title}” (${status})` });
     if (status === "published") {
@@ -131,7 +133,7 @@ export async function saveEntryAction(input: EntryInput): Promise<ActionResult<{
     }
     revalidate(`/admin/entries/${type.key}`);
     revalidate("/", "layout");
-    return { ok: true, data: { id: id!, slug }, message: status === "published" ? `${type.singular} diterbitkan` : status === "scheduled" ? `${type.singular} dijadwalkan` : "Tersimpan" };
+    return { ok: true, data: { id: id!, slug }, message: (status === "published" ? `${type.singular} diterbitkan` : status === "scheduled" ? `${type.singular} dijadwalkan` : "Tersimpan") + (moved ? ". Alamat lama dialihkan otomatis." : "") };
   } catch (e) {
     return fail(e);
   }

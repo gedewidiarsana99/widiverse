@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { redirects, type SeoMeta } from "@/db/schema";
 import { getSettings } from "@/lib/settings";
 import type { PublicSite } from "@/lib/tenant";
+import type { SiteContext } from "@/themes/types";
 
 type Input = {
   site: PublicSite;
@@ -46,7 +47,12 @@ export async function buildMetadata(i: Input): Promise<Metadata> {
         ? { languages: Object.fromEntries(Object.entries({ [i.language || s.general.language]: i.path, ...i.translations }).map(([k, v]) => [k, v.startsWith("http") ? v : base + v])) }
         : {}),
     },
-    robots: { index: !noindex, follow: !(i.seo?.nofollow || s.reading.discourageSearchEngines) },
+    robots: {
+      index: !noindex,
+      follow: !(i.seo?.nofollow || s.reading.discourageSearchEngines),
+      // Large image and full-length text previews in search results and Google Discover.
+      ...(noindex ? {} : { "max-image-preview": "large" as const, "max-snippet": -1, "max-video-preview": -1 }),
+    },
     openGraph: {
       type: i.type ?? "website",
       title: rawTitle || title,
@@ -77,6 +83,22 @@ export async function redirectOrNotFound(siteId: string, path: string): Promise<
     redirect(r.destination);
   }
   notFound();
+}
+
+/** Structured data for the home page: the site itself and who publishes it. */
+export function siteSchema(ctx: Pick<SiteContext, "name" | "tagline" | "logoUrl" | "social" | "baseUrl" | "language">) {
+  const base = ctx.baseUrl.replace(/\/$/, "");
+  return [
+    {
+      "@context": "https://schema.org", "@type": "WebSite", "@id": `${base}/#website`, name: ctx.name, url: `${base}/`, description: ctx.tagline || undefined, inLanguage: ctx.language, publisher: { "@id": `${base}/#organization` },
+      potentialAction: { "@type": "SearchAction", target: `${base}/search?q={search_term_string}`, "query-input": "required name=search_term_string" },
+    },
+    {
+      "@context": "https://schema.org", "@type": "Organization", "@id": `${base}/#organization`, name: ctx.name, url: `${base}/`,
+      logo: ctx.logoUrl ? (ctx.logoUrl.startsWith("http") ? ctx.logoUrl : base + ctx.logoUrl) : undefined,
+      sameAs: ctx.social.length ? ctx.social.map((s) => s.url) : undefined,
+    },
+  ];
 }
 
 export function jsonLd(data: unknown) {

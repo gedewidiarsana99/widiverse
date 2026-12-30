@@ -36,6 +36,7 @@ export default async function NewPostPage({ searchParams }: { searchParams: Prom
       currentUserId={ctx.user.id}
       canEditCoAuthors
       revisions={[]}
+      canCreateCategory={ctx.can("taxonomy.manage")}
       canPublish={ctx.can("posts.publish")}
       canChangeAuthor={ctx.can("posts.edit_any")}
       autosaveSeconds={settings.writing.autosaveSeconds}

@@ -8,7 +8,7 @@ export default async function MediaPage() {
   await requireAdmin("media.upload");
   return (
     <>
-      <PageHeader title="Media Library" description="Gambar, dokumen, video, dan audio untuk website Anda." />
+      <PageHeader title="Media" description="Gambar, dokumen, video, dan audio untuk website Anda." />
       <MediaBrowser mode="library" />
     </>
   );

@@ -7,6 +7,7 @@ import { assertPermission, PermissionError, type AdminContext } from "@/lib/rbac
 import { logActivity } from "@/lib/activity";
 import type { ActionResult } from "@/lib/utils";
 import { deleteMediaFiles } from "./service";
+import { findMediaUsage } from "./usage";
 import { revalidate } from "@/lib/public-cache";
 
 const updateSchema = z.object({
@@ -34,6 +35,30 @@ export async function updateMediaAction(input: z.input<typeof updateSchema>): Pr
     return { ok: true, message: "Detail media disimpan" };
   } catch (e) {
     return { ok: false, error: e instanceof PermissionError ? e.message : e instanceof z.ZodError ? "Input tidak valid" : "Gagal menyimpan" };
+  }
+}
+
+/** Sets only the alt text, for the featured image box of the editors. */
+export async function setMediaAltAction(id: string, alt: string): Promise<ActionResult> {
+  try {
+    const ctx = await assertPermission("media.upload");
+    const v = updateSchema.pick({ id: true, alt: true }).parse({ id, alt: alt.trim() });
+    await loadMedia(ctx, v.id);
+    await db.update(media).set({ alt: v.alt }).where(eq(media.id, v.id));
+    revalidate("/", "layout");
+    return { ok: true, message: "Teks alt disimpan" };
+  } catch (e) {
+    return { ok: false, error: e instanceof PermissionError ? e.message : e instanceof z.ZodError ? "Teks alt maksimal 300 huruf" : "Gagal menyimpan" };
+  }
+}
+
+/** Places that would lose this file; shown before it is deleted. */
+export async function mediaUsageAction(id: string): Promise<ActionResult<string[]>> {
+  try {
+    const ctx = await assertPermission("media.upload");
+    return { ok: true, data: await findMediaUsage(ctx.site.id, await loadMedia(ctx, z.uuid().parse(id))) };
+  } catch (e) {
+    return { ok: false, error: e instanceof PermissionError ? e.message : "Gagal memeriksa pemakaian media" };
   }
 }
 
