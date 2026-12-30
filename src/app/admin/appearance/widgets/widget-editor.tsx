@@ -8,10 +8,10 @@ import { Input, Select, Switch, Textarea } from "@/components/ui/input";
 import { SortableList } from "@/components/admin/sortable-list";
 import { saveWidgetsAction } from "@/modules/appearance/actions";
 
-type W = { id: string; type: string; title: string; isActive: boolean; settings: { count?: number; html?: string } };
-const LABELS: Record<string, string> = { search: "Pencarian", recent_posts: "Artikel terbaru", popular_posts: "Artikel populer", categories: "Daftar kategori", tags: "Awan tag", social: "Tautan media sosial", html: "HTML kustom" };
+type W = { id: string; type: string; title: string; isActive: boolean; settings: { count?: number; html?: string; blockId?: string } };
+const LABELS: Record<string, string> = { search: "Pencarian", recent_posts: "Artikel terbaru", popular_posts: "Artikel populer", categories: "Daftar kategori", tags: "Awan tag", social: "Tautan media sosial", html: "HTML kustom", block: "Blok" };
 
-export function WidgetEditor({ area, title, initial, canHtml }: { area: "sidebar" | "footer"; title: string; initial: W[]; canHtml: boolean }) {
+export function WidgetEditor({ area, title, initial, canHtml, blocks }: { area: "sidebar" | "footer"; title: string; initial: W[]; canHtml: boolean; blocks: { id: string; name: string }[] }) {
   const [items, setItems] = useState<W[]>(initial);
   const [type, setType] = useState("recent_posts");
   const [pending, start] = useTransition();
@@ -43,6 +43,12 @@ export function WidgetEditor({ area, title, initial, canHtml }: { area: "sidebar
                 </div>
                 {w.type.endsWith("posts") && (
                   <label className="flex items-center gap-2 text-xs text-muted-foreground">Jumlah artikel <Input type="number" min={1} max={20} value={w.settings.count ?? 5} onChange={(e) => update(w.id, { settings: { ...w.settings, count: Number(e.target.value) } })} className="h-7 w-20" /></label>
+                )}
+                {w.type === "block" && (
+                  <Select value={w.settings.blockId ?? ""} onChange={(e) => update(w.id, { settings: { ...w.settings, blockId: e.target.value || undefined } })}>
+                    <option value="">— Pilih blok —</option>
+                    {blocks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </Select>
                 )}
                 {w.type === "html" && <Textarea rows={4} className="font-mono text-xs" value={w.settings.html ?? ""} disabled={!canHtml} onChange={(e) => update(w.id, { settings: { ...w.settings, html: e.target.value } })} placeholder="<p>HTML Anda…</p>" />}
               </div>

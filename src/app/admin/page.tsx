@@ -78,7 +78,7 @@ export default async function Dashboard() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card><CardHeader><CardTitle>Lalu lintas 14 hari terakhir</CardTitle></CardHeader><CardContent><TrafficChart data={trafficData} /></CardContent></Card>
+        <Card><CardHeader><CardTitle>Lalu lintas 14 hari terakhir</CardTitle>{ctx.can("analytics.view") && <Link href={adminUrl("/admin/analytics")} className="text-xs text-primary hover:underline">Lihat statistik lengkap →</Link>}</CardHeader><CardContent><TrafficChart data={trafficData} /></CardContent></Card>
         <Card><CardHeader><CardTitle>Publikasi 6 bulan terakhir</CardTitle></CardHeader><CardContent><PublishChart data={publishData} /></CardContent></Card>
       </div>
 

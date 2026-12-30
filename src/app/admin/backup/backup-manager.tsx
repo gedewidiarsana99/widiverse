@@ -40,7 +40,7 @@ function Counts({ counts, files }: { counts: Record<string, number>; files?: num
   );
 }
 
-export function BackupManager({ siteName, stats, saved, children }: { siteName: string; stats: [string, number][]; saved: Saved[]; children?: React.ReactNode }) {
+export function BackupManager({ siteName, stats, saved, auto, children }: { siteName: string; stats: [string, number][]; saved: Saved[]; auto?: React.ReactNode; children?: React.ReactNode }) {
   const router = useRouter();
   const [withMedia, setWithMedia] = useState(true);
   const [downloading, setDownloading] = useState(false);
@@ -123,6 +123,7 @@ export function BackupManager({ siteName, stats, saved, children }: { siteName: 
 
   return (
     <div className="grid max-w-5xl gap-6 lg:grid-cols-2">
+      {auto}
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><Download className="size-4" /> Buat backup</CardTitle></CardHeader>
         <CardContent className="space-y-4">
@@ -200,7 +201,7 @@ export function BackupManager({ siteName, stats, saved, children }: { siteName: 
         <CardHeader><CardTitle>Backup tersimpan di server</CardTitle></CardHeader>
         <CardContent>
           {saved.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Belum ada. Salinan otomatis dibuat setiap kali restore dijalankan.</p>
+            <p className="text-sm text-muted-foreground">Belum ada. Backup terjadwal dan salinan sebelum restore akan muncul di sini.</p>
           ) : (
             <ul className="divide-y text-sm">
               {saved.map((s) => (

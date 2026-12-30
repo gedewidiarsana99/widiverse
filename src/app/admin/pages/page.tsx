@@ -18,7 +18,7 @@ export default async function PagesList({ searchParams }: { searchParams: Promis
   const ctx = await requireAdmin("pages.manage");
   const { status = "all", q } = await searchParams;
   const rows = await listPagesAdmin(ctx.site.id, status, q);
-  const templates: Record<string, string> = { default: "Default", "full-width": "Lebar penuh", landing: "Landing", contact: "Kontak" };
+  const templates: Record<string, string> = { default: "Default", "full-width": "Lebar penuh", landing: "Landing", contact: "Kontak", sitemap: "Peta situs" };
   return (
     <>
       <PageHeader title="Halaman" description="Halaman statis seperti Tentang, Kontak, dan Kebijakan Privasi." actions={<Button asChild><Link href={adminUrl("/admin/pages/new")}><Plus /> Tambah Halaman</Link></Button>} />

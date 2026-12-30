@@ -28,8 +28,8 @@ export async function addInternalLinks(siteId: string, postId: string, html: str
   for (let i = 0; i < parts.length && linked < 5; i++) {
     const p = parts[i];
     if (p.startsWith("<")) {
-      if (/^<(a|h[1-6]|code|pre)\b/i.test(p)) skipDepth++;
-      else if (/^<\/(a|h[1-6]|code|pre)>/i.test(p)) skipDepth = Math.max(0, skipDepth - 1);
+      if (/^<(a|h[1-6]|code|pre|summary)\b/i.test(p)) skipDepth++;
+      else if (/^<\/(a|h[1-6]|code|pre|summary)>/i.test(p)) skipDepth = Math.max(0, skipDepth - 1);
       continue;
     }
     if (skipDepth || !p.trim()) continue;

@@ -45,6 +45,31 @@ export const settingsSchemas = {
     notifyAuthor: z.coerce.boolean().default(true),
     notifyEmail: z.union([z.literal(""), z.email("Email tidak valid")]).default(""),
   }),
+  /** Shared by comments and the contact form (src/lib/antispam.ts). */
+  antispam: z.object({
+    // A human needs a few seconds to fill in a form; faster submissions are marked spam.
+    minSeconds: z.coerce.number().int().min(0).max(60).default(3),
+    // More links than this → spam (comments and contact messages). 0 = any link is spam.
+    maxLinks: z.coerce.number().int().min(0).max(20).default(3),
+    // Same text from the same email/IP within 24 hours is refused.
+    blockDuplicates: z.coerce.boolean().default(true),
+    // Commenters whose earlier comment was approved skip moderation (when it has no links).
+    autoApproveKnown: z.coerce.boolean().default(false),
+    // Cloudflare Turnstile (free, privacy-friendly CAPTCHA). Empty keys = off.
+    turnstileSiteKey: z.string().trim().max(200).default(""),
+    turnstileSecretKey: z.string().trim().max(200).default(""),
+    turnstileComments: z.coerce.boolean().default(true),
+    turnstileContact: z.coerce.boolean().default(true),
+  }),
+  contact: z.object({
+    enabled: z.coerce.boolean().default(true),
+    // Where new messages are emailed. Empty = the contact email in General, then none.
+    notifyEmail: z.union([z.literal(""), z.email("Email tidak valid")]).default(""),
+    heading: z.string().max(120).default("Kirim Pesan"),
+    intro: z.string().max(500).default("Isi formulir di bawah ini, kami akan membalas lewat email."),
+    successMessage: z.string().max(300).default("Terima kasih! Pesan Anda sudah kami terima."),
+    askSubject: z.coerce.boolean().default(true),
+  }),
   smtp: z.object({
     host: z.string().default(""),
     port: z.coerce.number().int().min(0).max(65535).default(587),
@@ -105,6 +130,63 @@ export const settingsSchemas = {
     nonPersonalized: z.coerce.boolean().default(false),
     testMode: z.coerce.boolean().default(false),
     adsTxtExtra: z.string().max(5000).default(""),
+  }),
+  newsletter: z.object({
+    enabled: z.coerce.boolean().default(false),
+    /** Email subscribers when a post is published for the first time. */
+    sendOnPublish: z.coerce.boolean().default(true),
+    /** Show the subscribe form under every article. */
+    formAfterPost: z.coerce.boolean().default(true),
+    formTitle: z.string().trim().max(100).default("Berlangganan newsletter"),
+    formText: z.string().trim().max(300).default("Dapatkan artikel terbaru langsung di email Anda. Gratis, bisa berhenti kapan saja."),
+    /** Emails per batch and the pause between batches (keeps within hosting SMTP limits). */
+    batchSize: z.coerce.number().int().min(1).max(200).default(20),
+    batchDelaySeconds: z.coerce.number().int().min(0).max(600).default(15),
+  }),
+  /** Multilingual content: each post/page has a language and links to its translations. */
+  languages: z.object({
+    enabled: z.coerce.boolean().default(false),
+    /** Extra languages besides general.language (BCP 47 codes, e.g. "en", "ja", "pt-BR"). */
+    codes: z.array(z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/, "Kode bahasa tidak valid")).max(20).default(["en"]),
+    switcherLabel: z.string().trim().max(60).default("Baca dalam bahasa lain:"),
+  }),
+  /** Built-in plugins (src/lib/plugins.ts), switched on per site. */
+  plugins: z.object({
+    toc: z.coerce.boolean().default(false),
+    tocMinHeadings: z.coerce.number().int().min(2).max(10).default(3),
+    tocTitle: z.string().trim().max(60).default("Daftar isi"),
+    tocOnPages: z.coerce.boolean().default(false),
+    share: z.coerce.boolean().default(false),
+    shareNetworks: z.array(z.enum(["whatsapp", "facebook", "x", "telegram", "linkedin", "email", "copy"])).default(["whatsapp", "facebook", "x", "telegram", "copy"]),
+    shareLabel: z.string().trim().max(60).default("Bagikan artikel ini"),
+    /** "Baca juga": links to other posts in the same category, at the end of the article. */
+    readAlso: z.coerce.boolean().default(true),
+    readAlsoTitle: z.string().trim().max(60).default("Baca juga"),
+    readAlsoCount: z.coerce.number().int().min(1).max(10).default(3),
+    externalLinks: z.coerce.boolean().default(false),
+    readingProgress: z.coerce.boolean().default(false),
+    copyCode: z.coerce.boolean().default(false),
+    backToTop: z.coerce.boolean().default(true),
+    imageLightbox: z.coerce.boolean().default(true),
+  }),
+  api: z.object({
+    /** The read-only REST API at /api/v1. */
+    enabled: z.coerce.boolean().default(false),
+    /** Allow requests without an API key (published content only, like the website itself). */
+    allowAnonymous: z.coerce.boolean().default(false),
+    /** Origins allowed by CORS, one per line; "*" for any. Empty = no CORS headers. */
+    corsOrigins: z.string().max(2000).default(""),
+  }),
+  /** Scheduled backups (src/modules/backup/auto.ts), run by cron. */
+  backup: z.object({
+    enabled: z.coerce.boolean().default(true),
+    frequency: z.enum(["daily", "weekly"]).default("daily"),
+    /** Hour of the day in the site's timezone. */
+    hour: z.coerce.number().int().min(0).max(23).default(2),
+    keep: z.coerce.number().int().min(1).max(60).default(7),
+    includeMedia: z.coerce.boolean().default(true),
+    /** Receives a data-only copy of every backup. Empty = no email. */
+    emailTo: z.union([z.literal(""), z.email("Email tidak valid")]).default(""),
   }),
   code: z.object({
     head: z.string().max(20000).default(""),

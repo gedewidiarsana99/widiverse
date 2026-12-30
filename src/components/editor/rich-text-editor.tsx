@@ -9,7 +9,7 @@ import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import {
   Bold, Code, Code2, Columns3, FileCode2, Heading, ImagePlus, Italic, Link2, List, ListOrdered, Minus, Quote, Redo2,
   Rows3, Strikethrough, Table as TableIcon, Trash2, Underline as UnderlineIcon, Undo2, Video as Youtube, FileDown, Captions, Unlink,
-  MessageSquareWarning,
+  MessageSquareWarning, Blocks, Highlighter, Subscript as SubIcon, Superscript as SupIcon, AlignLeft, AlignCenter, AlignRight, AlignJustify, ListCollapse,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -18,6 +18,7 @@ import { Input, Textarea, Field } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { MediaPicker, type PickedMedia } from "@/components/admin/media-picker";
 import { CALLOUT_LABELS, CALLOUT_TYPES, editorExtensions } from "./extensions";
+import { listBlocksAction } from "@/modules/blocks/actions";
 
 type Props = { value: string; onChange: (html: string) => void; placeholder?: string };
 
@@ -38,12 +39,19 @@ function ToolButton({ active, disabled, onClick, title, children }: { active?: b
   );
 }
 
+const ALIGNMENTS = [
+  { value: "left", label: "Rata kiri", icon: AlignLeft },
+  { value: "center", label: "Rata tengah", icon: AlignCenter },
+  { value: "right", label: "Rata kanan", icon: AlignRight },
+  { value: "justify", label: "Rata kanan-kiri", icon: AlignJustify },
+];
+
 const Sep = () => <span className="mx-1 h-5 w-px bg-border" />;
 
 export function RichTextEditor({ value, onChange, placeholder }: Props) {
   const [sourceMode, setSourceMode] = useState(false);
   const [source, setSource] = useState(value);
-  const [dialog, setDialog] = useState<null | "link" | "youtube" | "markdown" | "caption" | "imageUrl">(null);
+  const [dialog, setDialog] = useState<null | "link" | "youtube" | "markdown" | "caption" | "alt" | "imageUrl" | "block">(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [, force] = useState(0);
 
@@ -84,9 +92,11 @@ export function RichTextEditor({ value, onChange, placeholder }: Props) {
 
   const headingLevel = ([1, 2, 3, 4, 5, 6] as const).find((l) => editor.isActive("heading", { level: l }));
 
+  const AlignIcon = ALIGNMENTS.find((a) => editor.isActive({ textAlign: a.value }))?.icon ?? AlignLeft;
+
   return (
     <div className="rounded-xl border bg-background">
-      <div className="sticky top-14 z-10 flex flex-wrap items-center gap-0.5 rounded-t-xl border-b bg-background/95 px-2 py-1.5 backdrop-blur">
+      <div className="sticky top-[var(--editor-top,3.5rem)] z-10 flex flex-wrap items-center gap-0.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[&_button]:shrink-0 rounded-t-xl border-b bg-background/95 px-2 py-1.5 backdrop-blur">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button type="button" disabled={sourceMode} className="flex h-8 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted disabled:opacity-40">
@@ -109,6 +119,19 @@ export function RichTextEditor({ value, onChange, placeholder }: Props) {
           <ToolButton title="Garis bawah (Ctrl+U)" active={editor.isActive("underline")} onClick={() => editor.chain().focus().toggleUnderline().run()}><UnderlineIcon /></ToolButton>
           <ToolButton title="Coret" active={editor.isActive("strike")} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough /></ToolButton>
           <ToolButton title="Kode inline" active={editor.isActive("code")} onClick={() => editor.chain().focus().toggleCode().run()}><Code /></ToolButton>
+          <ToolButton title="Stabilo" active={editor.isActive("highlight")} onClick={() => editor.chain().focus().toggleHighlight().run()}><Highlighter /></ToolButton>
+          <ToolButton title="Pangkat (x²)" active={editor.isActive("superscript")} onClick={() => editor.chain().focus().unsetSubscript().toggleSuperscript().run()}><SupIcon /></ToolButton>
+          <ToolButton title="Indeks (H₂O)" active={editor.isActive("subscript")} onClick={() => editor.chain().focus().unsetSuperscript().toggleSubscript().run()}><SubIcon /></ToolButton>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" title="Perataan teks" aria-label="Perataan teks" disabled={sourceMode} className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-40"><AlignIcon className="size-4" /></button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {ALIGNMENTS.map((a) => (
+                <DropdownMenuItem key={a.value} onSelect={() => (a.value === "left" ? editor.chain().focus().unsetTextAlign() : editor.chain().focus().setTextAlign(a.value)).run()}><a.icon /> {a.label}</DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Sep />
           <ToolButton title="Daftar poin" active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}><List /></ToolButton>
           <ToolButton title="Daftar bernomor" active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListOrdered /></ToolButton>
@@ -126,6 +149,16 @@ export function RichTextEditor({ value, onChange, placeholder }: Props) {
               {editor.isActive("callout") && <DropdownMenuItem onSelect={() => editor.chain().focus().unsetCallout().run()}>Hapus kotak</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" title="Akordeon / FAQ" aria-label="Akordeon / FAQ" disabled={sourceMode} className={cn("flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-40", editor.isActive("details") && "bg-muted text-foreground")}><ListCollapse className="size-4" /></button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem disabled={editor.isActive("details")} onSelect={() => editor.chain().focus().insertAccordion(false).run()}>Akordeon (buka-tutup)</DropdownMenuItem>
+              <DropdownMenuItem disabled={editor.isActive("details")} onSelect={() => editor.chain().focus().insertAccordion(true).run()}>Tanya jawab (FAQ)</DropdownMenuItem>
+              {editor.isActive("details") && <DropdownMenuItem onSelect={() => editor.chain().focus().unsetDetails().run()}>Hapus akordeon</DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <ToolButton title="Blok kode" active={editor.isActive("codeBlock")} onClick={() => editor.chain().focus().toggleCodeBlock().run()}><Code2 /></ToolButton>
           <ToolButton title="Garis pemisah" onClick={() => editor.chain().focus().setHorizontalRule().run()}><Minus /></ToolButton>
           <Sep />
@@ -136,14 +169,18 @@ export function RichTextEditor({ value, onChange, placeholder }: Props) {
               <button type="button" title="Gambar" className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"><ImagePlus className="size-4" /></button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              <DropdownMenuItem onSelect={() => setPickerOpen(true)}>Dari Media Library</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setPickerOpen(true)}>Dari Media</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setDialog("imageUrl")}>Dari URL</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           {editor.isActive("figure") || editor.isActive("image") ? (
             <ToolButton title="Keterangan gambar (caption)" onClick={() => setDialog("caption")}><Captions /></ToolButton>
           ) : null}
+          {editor.isActive("figure") || editor.isActive("image") ? (
+            <ToolButton title="Teks alt gambar" onClick={() => setDialog("alt")}><span className="text-[11px] font-bold">ALT</span></ToolButton>
+          ) : null}
           <ToolButton title="Embed YouTube" onClick={() => setDialog("youtube")}><Youtube /></ToolButton>
+          <ToolButton title="Sisipkan blok" onClick={() => setDialog("block")}><Blocks /></ToolButton>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" title="Tabel" className={cn("flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted", editor.isActive("table") && "bg-muted text-foreground")}><TableIcon className="size-4" /></button>
@@ -192,8 +229,8 @@ export function RichTextEditor({ value, onChange, placeholder }: Props) {
 }
 
 function EditorDialogs({ editor, dialog, close }: { editor: Editor; dialog: string | null; close: () => void }) {
-  const titles: Record<string, string> = { link: "Sisipkan tautan", youtube: "Embed video YouTube", imageUrl: "Gambar dari URL", caption: "Keterangan gambar", markdown: "Impor Markdown" };
-  const initial = dialog === "link" ? (editor.getAttributes("link").href ?? "") : dialog === "caption" ? (editor.getAttributes("figure").caption ?? "") : "";
+  const titles: Record<string, string> = { link: "Sisipkan tautan", youtube: "Embed video YouTube", imageUrl: "Gambar dari URL", caption: "Keterangan gambar", alt: "Teks alt gambar", markdown: "Impor Markdown", block: "Sisipkan blok" };
+  const initial = dialog === "link" ? (editor.getAttributes("link").href ?? "") : dialog === "caption" ? (editor.getAttributes("figure").caption ?? "") : dialog === "alt" ? (editor.getAttributes(editor.isActive("figure") ? "figure" : "image").alt ?? "") : "";
   return (
     <Dialog open={!!dialog} onOpenChange={(o) => !o && close()}>
       {dialog && (
@@ -205,10 +242,34 @@ function EditorDialogs({ editor, dialog, close }: { editor: Editor; dialog: stri
   );
 }
 
+function BlockPicker({ editor, close }: { editor: Editor; close: () => void }) {
+  const [blocks, setBlocks] = useState<{ name: string; key: string }[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    listBlocksAction().then((r) => (r.ok ? setBlocks(r.data ?? []) : setError(r.error)));
+  }, []);
+  if (error) return <p className="text-sm text-destructive">{error}</p>;
+  if (!blocks) return <p className="text-sm text-muted-foreground">Memuat…</p>;
+  if (!blocks.length) return <p className="text-sm text-muted-foreground">Belum ada blok. Buat dulu di menu Konten → Blok.</p>;
+  return (
+    <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border">
+      {blocks.map((b) => (
+        <li key={b.key}>
+          <button type="button" className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => { editor.chain().focus().insertContent(`<p>[blok:${b.key}]</p>`).run(); close(); }}>
+            <span className="font-medium">{b.name}</span>
+            <code className="text-xs text-muted-foreground">[blok:{b.key}]</code>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function DialogForm({ editor, dialog, initial, close }: { editor: Editor; dialog: string; initial: string; close: () => void }) {
   const [text, setText] = useState(initial);
   const [newTab, setNewTab] = useState(false);
 
+  if (dialog === "block") return <BlockPicker editor={editor} close={close} />;
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const v = text.trim();
@@ -229,6 +290,9 @@ function DialogForm({ editor, dialog, initial, close }: { editor: Editor; dialog
           editor.chain().focus().deleteSelection().setFigure({ src, alt, caption: v }).run();
         } else editor.chain().focus().updateFigureCaption(v).run();
         break;
+      case "alt":
+        editor.chain().focus().updateAttributes(editor.isActive("figure") ? "figure" : "image", { alt: v }).run();
+        break;
       case "markdown":
         if (v) editor.chain().focus().insertContent(v).run(); // tiptap-markdown parses markdown on insert
         break;
@@ -241,8 +305,8 @@ function DialogForm({ editor, dialog, initial, close }: { editor: Editor; dialog
       {dialog === "markdown" ? (
         <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={12} className="font-mono text-xs" placeholder={"# Judul\n\nParagraf dengan **tebal** dan [tautan](https://example.com)"} autoFocus />
       ) : (
-        <Field label={dialog === "caption" ? "Caption" : "URL"}>
-          <Input value={text} onChange={(e) => setText(e.target.value)} autoFocus placeholder={dialog === "youtube" ? "https://www.youtube.com/watch?v=…" : dialog === "caption" ? "Tulis keterangan…" : "https://"} />
+        <Field label={dialog === "caption" ? "Caption" : dialog === "alt" ? "Teks alt" : "URL"} hint={dialog === "alt" ? "Jelaskan isi gambar, untuk Google dan pembaca layar." : undefined}>
+          <Input value={text} onChange={(e) => setText(e.target.value)} autoFocus placeholder={dialog === "youtube" ? "https://www.youtube.com/watch?v=…" : dialog === "caption" ? "Tulis keterangan…" : dialog === "alt" ? "mis. Menu klik kanan klasik di Windows 11" : "https://"} />
         </Field>
       )}
       {dialog === "link" && (

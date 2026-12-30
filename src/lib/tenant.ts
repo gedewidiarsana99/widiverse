@@ -8,6 +8,7 @@ import { headers } from "next/headers";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { siteDomains, sites } from "@/db/schema";
+import { publicCache } from "./public-cache";
 
 export type PublicSite = typeof sites.$inferSelect & { host: string; baseUrl: string };
 
@@ -18,6 +19,13 @@ export const getPublicSite = cache(async (): Promise<PublicSite | null> => {
   const domain = host.replace(/:\d+$/, "");
   const proto = h.get("x-forwarded-proto") ?? (domain === "localhost" || domain === "127.0.0.1" ? "http" : "https");
 
+  const site = await siteForDomain(domain);
+  if (!site) return null;
+  return { ...site, host, baseUrl: `${proto}://${host}` };
+});
+
+/** The site for a domain (or the default site). Shared between requests. */
+const siteForDomain = publicCache("site-for-domain", async (domain: string) => {
   const [match] = await db
     .select({ site: sites })
     .from(siteDomains)
@@ -26,6 +34,5 @@ export const getPublicSite = cache(async (): Promise<PublicSite | null> => {
     .limit(1);
   let site = match?.site;
   if (!site) [site] = await db.select().from(sites).where(and(eq(sites.isDefault, true), isNull(sites.deletedAt))).limit(1);
-  if (!site) return null;
-  return { ...site, host, baseUrl: `${proto}://${host}` };
+  return site ?? null;
 });

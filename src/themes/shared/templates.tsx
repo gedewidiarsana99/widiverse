@@ -1,6 +1,7 @@
 /** Default templates (header, footer, single, page, listing…) used by bundled themes. */
+import { SitemapList } from "@/components/site/sitemap-list";
 import { BackHome } from "@/components/site/back-home";
-import { ContactCard } from "@/components/site/contact-card";
+import { ContactSection } from "@/components/site/contact-section";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import type { AuthorProps, CategoriesIndexProps, ListingProps, SinglePageProps, SinglePostProps, SiteContext } from "../types";
@@ -82,7 +83,16 @@ export function SinglePost({ site, post, related, breadcrumbs, comments, wide }:
           <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-[2.75rem]">{post.title}</h1>
           {post.excerpt && <p className="text-lg text-[var(--t-muted)]">{post.excerpt}</p>}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--t-muted)]">
-            {post.author && <Link href={`/author/${post.author.username}`} className="font-medium text-[var(--foreground)] hover:text-[var(--primary)]">{post.author.name}</Link>}
+            {post.author && (
+              <span>
+                {[post.author, ...(post.coAuthors ?? [])].map((a, i, all) => (
+                  <span key={a.username}>
+                    {i > 0 && (i === all.length - 1 ? " & " : ", ")}
+                    <Link href={`/author/${a.username}`} className="font-medium text-[var(--foreground)] hover:text-[var(--primary)]">{a.name}</Link>
+                  </span>
+                ))}
+              </span>
+            )}
             {post.publishedAt && <time dateTime={new Date(post.publishedAt).toISOString()}>{formatDate(post.publishedAt, site)}</time>}
             <span>{readingTime(post.contentHtml)} menit baca</span>
           </div>
@@ -128,7 +138,8 @@ export function SinglePage({ site, page, breadcrumbs }: SinglePageProps) {
         )}
         {page.featuredImage && <Img img={page.featuredImage} priority className="mb-8 w-full rounded-2xl object-cover" />}
         <div className="prose-cms" dangerouslySetInnerHTML={{ __html: page.contentHtml }} />
-        {page.template === "contact" && <ContactCard site={site} />}
+        {page.template === "contact" && <ContactSection site={site} />}
+        {page.template === "sitemap" && <SitemapList site={site} />}
         {page.template !== "landing" && <BackHome />}
       </article>
     </WithSidebar>

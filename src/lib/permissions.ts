@@ -5,6 +5,7 @@
  */
 export const PERMISSIONS = {
   "dashboard.view": "Access the admin dashboard",
+  "analytics.view": "View visitor statistics",
   "posts.create": "Create posts",
   "posts.edit_own": "Edit own posts",
   "posts.edit_any": "Edit any post",
@@ -12,10 +13,15 @@ export const PERMISSIONS = {
   "posts.delete_own": "Delete own posts",
   "posts.delete_any": "Delete any post",
   "pages.manage": "Create, edit and delete pages",
+  "entries.manage": "Create, edit and delete custom content entries",
+  "blocks.manage": "Create, edit and delete reusable blocks",
+  "newsletter.manage": "Manage newsletter subscribers and send campaigns",
+  "types.manage": "Define custom content types and fields",
   "media.upload": "Upload media",
   "media.manage_any": "Edit/delete any media",
   "taxonomy.manage": "Manage categories and tags",
   "comments.moderate": "Moderate comments",
+  "messages.manage": "Read contact form messages",
   "appearance.manage": "Manage menus and widgets",
   "themes.manage": "Activate and configure themes",
   "code.inject": "Insert custom HTML / JavaScript",
@@ -23,6 +29,7 @@ export const PERMISSIONS = {
   "settings.manage": "Manage website settings",
   "users.manage": "Manage users and roles",
   "sites.manage": "Manage websites (multi-site)",
+  "api.manage": "Manage API keys and webhooks",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -57,10 +64,14 @@ export const ROLES: Record<RoleKey, { name: string; level: number; description: 
       "posts.delete_own",
       "posts.delete_any",
       "pages.manage",
+      "entries.manage",
+      "blocks.manage",
       "media.upload",
       "media.manage_any",
       "taxonomy.manage",
       "comments.moderate",
+      "messages.manage",
+      "analytics.view",
     ],
   },
   author: {

@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
 import { ChevronDown, History, ImagePlus, X } from "lucide-react";
 import { format } from "date-fns";
 import { id as localeId } from "date-fns/locale";
@@ -7,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Textarea } from "@/components/ui/input";
 import { MediaPicker } from "./media-picker";
+import { setMediaAltAction } from "@/modules/media/actions";
 
 export function Panel({ title, children, defaultOpen = true }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -23,7 +25,29 @@ export function Panel({ title, children, defaultOpen = true }: { title: string; 
 
 export type ImageRef = { id: string; url: string; alt: string | null } | null;
 
-export function FeaturedImageBox({ value, onChange, label = "Gambar unggulan" }: { value: ImageRef; onChange: (v: ImageRef) => void; label?: string }) {
+/** Alt text of the chosen image. It belongs to the media file, so it is saved at once. */
+function AltText({ image, onSaved }: { image: NonNullable<ImageRef>; onSaved: (alt: string) => void }) {
+  const [alt, setAlt] = useState(image.alt ?? "");
+  const [pending, start] = useTransition();
+  const changed = alt.trim() !== (image.alt ?? "").trim();
+  const save = () => {
+    if (!changed || pending) return;
+    start(async () => {
+      const r = await setMediaAltAction(image.id, alt);
+      if (r.ok) { toast.success(r.message); onSaved(alt.trim()); } else toast.error(r.error);
+    });
+  };
+  return (
+    <Field label="Teks alt" hint="Jelaskan isi gambar, untuk Google dan pembaca layar.">
+      <div className="flex gap-2">
+        <Input value={alt} maxLength={300} aria-label="Teks alt gambar unggulan" onChange={(e) => setAlt(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} />
+        {changed && <Button type="button" variant="outline" onClick={save} disabled={pending}>Simpan</Button>}
+      </div>
+    </Field>
+  );
+}
+
+export function FeaturedImageBox({ value, onChange, label = "Gambar unggulan", editAlt = false }: { value: ImageRef; onChange: (v: ImageRef) => void; label?: string; editAlt?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="space-y-2">
@@ -41,6 +65,7 @@ export function FeaturedImageBox({ value, onChange, label = "Gambar unggulan" }:
         </button>
       )}
       {value && <Button type="button" size="sm" variant="outline" className="w-full" onClick={() => setOpen(true)}>Ganti gambar</Button>}
+      {value && editAlt && <AltText key={value.id} image={value} onSaved={(alt) => onChange({ ...value, alt })} />}
       <MediaPicker open={open} onOpenChange={setOpen} onSelect={(m) => onChange({ id: m.id, url: m.url, alt: m.alt })} />
     </div>
   );

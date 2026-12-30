@@ -9,7 +9,7 @@ import readline from "node:readline";
 import bcrypt from "bcryptjs";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { db } from "./index";
-import { users } from "./schema";
+import { users, userSessions } from "./schema";
 
 // One readline for every question: separate interfaces would swallow piped input.
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: !!process.stdin.isTTY });
@@ -37,13 +37,17 @@ async function main() {
   const p2 = await ask("Ulangi password baru: ", true);
   if (p1 !== p2) throw new Error("Kedua password tidak sama. Tidak ada yang diubah.");
   if (p1.length < 8 || !/[A-Za-z]/.test(p1) || !/[0-9]/.test(p1)) throw new Error("Password minimal 8 karakter dan harus berisi huruf serta angka.");
-  const rows = await db
+  const where = and(or(eq(sql`lower(${users.email})`, login), eq(sql`lower(${users.username})`, login)), isNull(users.deletedAt));
+  const [found] = await db.select({ id: users.id, totp: users.totpEnabledAt }).from(users).where(where).limit(1);
+  if (!found) throw new Error("Akun tidak ditemukan. Periksa email/username.");
+  const no2fa = !!found.totp && /^(y|ya|yes)$/i.test((await ask("Akun ini memakai verifikasi dua langkah. Matikan juga? (y/N): ")).trim());
+  await db
     .update(users)
-    .set({ passwordHash: await bcrypt.hash(p1, 12) })
-    .where(and(or(eq(sql`lower(${users.email})`, login), eq(sql`lower(${users.username})`, login)), isNull(users.deletedAt)))
-    .returning({ email: users.email });
-  if (!rows.length) throw new Error("Akun tidak ditemukan. Periksa email/username.");
-  console.log("✔ Password diganti. Silakan login dengan password baru.");
+    .set({ passwordHash: await bcrypt.hash(p1, 12), failedLogins: 0, lockedUntil: null, ...(no2fa ? { totpEnabledAt: null, totpSecret: null, totpLastStep: null, backupCodes: [] } : {}) })
+    .where(eq(users.id, found.id));
+  // End every open session of this account.
+  await db.update(userSessions).set({ revokedAt: new Date() }).where(and(eq(userSessions.userId, found.id), isNull(userSessions.revokedAt)));
+  console.log(`✔ Password diganti${no2fa ? ", verifikasi dua langkah dimatikan" : ""}, dan semua sesi dikeluarkan. Silakan login dengan password baru.`);
 }
 
 main().then(() => { rl.close(); process.exit(0); }).catch((e) => { console.error("✖", e instanceof Error ? e.message : e); process.exit(1); });

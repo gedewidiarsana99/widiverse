@@ -1,21 +1,23 @@
 "use client";
 import Link from "next/link";
 import { useTheme } from "next-themes";
-import { Check, ChevronsUpDown, LogOut, Moon, Plus, Sun, User } from "lucide-react";
+import { Check, ChevronsUpDown, LogOut, Moon, Plus, ShieldCheck, Sun, User } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { switchSiteAction, logoutAction } from "@/app/admin/actions";
 import { adminUrl } from "@/lib/admin-path";
 import { UserAvatar } from "@/components/admin/user-avatar";
+import { NotificationBell } from "@/components/admin/notification-bell";
 
 export function AdminTopbar({
-  user, role, sites, currentSiteId, canCreatePost,
+  user, role, sites, currentSiteId, canCreatePost, unreadNotifications,
 }: {
   user: { name: string; email: string; avatarUrl?: string | null };
   role: string;
   sites: { id: string; name: string }[];
   currentSiteId: string;
   canCreatePost: boolean;
+  unreadNotifications: number;
 }) {
   const { resolvedTheme, setTheme } = useTheme();
   const current = sites.find((s) => s.id === currentSiteId);
@@ -46,6 +48,7 @@ export function AdminTopbar({
           <Link href={adminUrl("/admin/posts/new")}><Plus /> Artikel Baru</Link>
         </Button>
       )}
+      <NotificationBell initialUnread={unreadNotifications} />
       <Button variant="ghost" size="icon" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")} aria-label="Ganti mode gelap">
         <Sun className="hidden dark:block" /><Moon className="dark:hidden" />
       </Button>
@@ -65,6 +68,7 @@ export function AdminTopbar({
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild><Link href={adminUrl("/admin/profile")}><User /> Profil saya</Link></DropdownMenuItem>
+          <DropdownMenuItem asChild><Link href={adminUrl("/admin/profile/security")}><ShieldCheck /> Keamanan</Link></DropdownMenuItem>
           <DropdownMenuItem onSelect={() => logoutAction()}><LogOut /> Keluar</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -27,8 +27,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const { slug } = await params;
   const r = await load(decodeURIComponent(slug));
   if (!r?.cat) return {};
-  const page = Number((await searchParams).page ?? 1);
-  return buildMetadata({ site: r.site, title: page > 1 ? `${r.cat.name} – Halaman ${page}` : r.cat.name, description: r.cat.description, path: `/category/${r.cat.slug}${page > 1 ? `?page=${page}` : ""}`, image: r.cat.imageUrl });
+  const page = Math.max(1, Number((await searchParams).page ?? 1) || 1);
+  const { total } = await listPublishedPosts({ siteId: r.site.id, categoryIds: r.ids, page });
+  return buildMetadata({ site: r.site, title: page > 1 ? `${r.cat.name} – Halaman ${page}` : r.cat.name, description: r.cat.description, path: `/category/${r.cat.slug}${page > 1 ? `?page=${page}` : ""}`, image: r.cat.imageUrl, noindex: !total });
 }
 
 export default async function CategoryPage({ params, searchParams }: Props) {

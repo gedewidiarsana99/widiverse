@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { redirects, type SeoMeta } from "@/db/schema";
 import { getSettings } from "@/lib/settings";
 import type { PublicSite } from "@/lib/tenant";
+import type { SiteContext } from "@/themes/types";
 
 type Input = {
   site: PublicSite;
@@ -21,6 +22,9 @@ type Input = {
   authors?: string[];
   tags?: string[];
   noindex?: boolean;
+  /** Content language and its translations (code → path or URL), for hreflang. */
+  language?: string | null;
+  translations?: Record<string, string>;
 };
 
 export async function buildMetadata(i: Input): Promise<Metadata> {
@@ -36,20 +40,36 @@ export async function buildMetadata(i: Input): Promise<Metadata> {
   return {
     title: { absolute: title },
     description,
-    alternates: { canonical, types: { "application/rss+xml": `${base}/feed.xml` } },
-    robots: { index: !noindex, follow: !(i.seo?.nofollow || s.reading.discourageSearchEngines) },
+    alternates: {
+      canonical,
+      types: { "application/rss+xml": `${base}/feed.xml` },
+      ...(i.translations && Object.keys(i.translations).length
+        ? { languages: Object.fromEntries(Object.entries({ [i.language || s.general.language]: i.path, ...i.translations }).map(([k, v]) => [k, v.startsWith("http") ? v : base + v])) }
+        : {}),
+    },
+    robots: {
+      index: !noindex,
+      follow: !(i.seo?.nofollow || s.reading.discourageSearchEngines),
+      // Large image and full-length text previews in search results and Google Discover.
+      ...(noindex ? {} : { "max-image-preview": "large" as const, "max-snippet": -1, "max-video-preview": -1 }),
+    },
     openGraph: {
       type: i.type ?? "website",
       title: rawTitle || title,
       description,
       url: canonical,
       siteName: s.general.siteName,
-      locale: s.general.language === "en" ? "en_US" : "id_ID",
+      locale: ogLocale(i.language || s.general.language),
       images: image ? [{ url: image }] : undefined,
       ...(i.type === "article" ? { publishedTime: i.publishedTime?.toISOString(), modifiedTime: i.modifiedTime?.toISOString(), authors: i.authors, tags: i.tags } : {}),
     },
     twitter: { card: image ? "summary_large_image" : "summary", title: rawTitle || title, description, images: image ? [image] : undefined, site: s.seo.twitterHandle || undefined },
   };
+}
+
+function ogLocale(lang: string) {
+  const map: Record<string, string> = { id: "id_ID", en: "en_US", ms: "ms_MY", jv: "jv_ID", ja: "ja_JP", ko: "ko_KR", zh: "zh_CN", ar: "ar_AR", fr: "fr_FR", de: "de_DE", es: "es_ES", nl: "nl_NL", pt: "pt_PT" };
+  return map[lang] ?? lang.replace("-", "_");
 }
 
 /** Before showing a 404, honour a matching redirect from the Redirect Manager. */
@@ -63,6 +83,22 @@ export async function redirectOrNotFound(siteId: string, path: string): Promise<
     redirect(r.destination);
   }
   notFound();
+}
+
+/** Structured data for the home page: the site itself and who publishes it. */
+export function siteSchema(ctx: Pick<SiteContext, "name" | "tagline" | "logoUrl" | "social" | "baseUrl" | "language">) {
+  const base = ctx.baseUrl.replace(/\/$/, "");
+  return [
+    {
+      "@context": "https://schema.org", "@type": "WebSite", "@id": `${base}/#website`, name: ctx.name, url: `${base}/`, description: ctx.tagline || undefined, inLanguage: ctx.language, publisher: { "@id": `${base}/#organization` },
+      potentialAction: { "@type": "SearchAction", target: `${base}/search?q={search_term_string}`, "query-input": "required name=search_term_string" },
+    },
+    {
+      "@context": "https://schema.org", "@type": "Organization", "@id": `${base}/#organization`, name: ctx.name, url: `${base}/`,
+      logo: ctx.logoUrl ? (ctx.logoUrl.startsWith("http") ? ctx.logoUrl : base + ctx.logoUrl) : undefined,
+      sameAs: ctx.social.length ? ctx.social.map((s) => s.url) : undefined,
+    },
+  ];
 }
 
 export function jsonLd(data: unknown) {

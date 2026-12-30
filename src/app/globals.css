@@ -180,6 +180,96 @@
 }
 .contact-card__link:hover { border-color: var(--cc-accent); color: color-mix(in srgb, var(--cc-accent) 80%, currentColor); }
 
+/* Contact form on "Kontak" pages (src/components/site/contact-form.tsx). Same accent as the card. */
+.contact-form {
+  --cc-accent: var(--tk-cta, var(--primary));
+  --cc-on-accent: var(--primary-foreground, #fff);
+  --cc-line: color-mix(in srgb, currentColor 16%, transparent);
+  --cc-mute: color-mix(in srgb, currentColor 68%, transparent);
+  margin-top: 2.5rem;
+  padding: 2rem 1.5rem;
+  border: 1px solid var(--cc-line);
+  border-radius: 1.25rem;
+}
+.tk .contact-form, .tk-vars .contact-form { --cc-on-accent: #fff; }
+.contact-form__title { font-family: var(--heading-font, inherit); font-size: 1.25rem; font-weight: 700; line-height: 1.3; }
+.contact-form__intro { margin-top: .375rem; font-size: .9rem; line-height: 1.6; color: var(--cc-mute); }
+.contact-form__grid { display: grid; gap: 1rem; margin-top: 1.25rem; }
+@media (min-width: 640px) { .contact-form__grid { grid-template-columns: 1fr 1fr; } .contact-form__field--wide { grid-column: 1 / -1; } }
+.contact-form__field { display: grid; gap: .375rem; font-size: .85rem; font-weight: 500; }
+.contact-form__field input, .contact-form__field textarea {
+  width: 100%; padding: .6rem .8rem; border: 1px solid var(--cc-line); border-radius: .75rem;
+  background: transparent; color: inherit; font: inherit; font-weight: 400; font-size: .95rem; outline: none;
+}
+.contact-form__field textarea { resize: vertical; min-height: 8rem; }
+.contact-form__field input:focus, .contact-form__field textarea:focus { border-color: var(--cc-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cc-accent) 22%, transparent); }
+.contact-form__submit {
+  display: inline-flex; align-items: center; gap: .5rem; padding: .7rem 1.4rem; border-radius: 9999px;
+  background: var(--cc-accent); color: var(--cc-on-accent); font-weight: 600; font-size: .9rem; cursor: pointer;
+}
+.contact-form__submit:disabled { opacity: .6; cursor: default; }
+.contact-form__submit:not(:disabled):hover { filter: brightness(1.08); }
+.contact-form__error { font-size: .875rem; color: #dc2626; }
+.contact-form__done { margin-top: 1.25rem; padding: .9rem 1rem; border-radius: .75rem; background: color-mix(in srgb, #10b981 14%, transparent); font-size: .95rem; }
+
+/* Built-in plugins (src/lib/plugins.ts, src/components/site/site-plugins.tsx). */
+.cms-toc { margin: 1.5em 0; padding: .9rem 1.2rem; border: 1px solid color-mix(in srgb, currentColor 13%, transparent); border-radius: 1rem; font-size: .95rem; }
+.cms-toc summary { cursor: pointer; font-weight: 700; }
+.cms-toc ol { list-style: decimal; padding-left: 1.4em; margin-top: .5em; }
+.cms-toc ol ol { list-style: lower-alpha; margin-top: .2em; }
+.cms-toc li + li { margin-top: .25em; }
+.prose-cms .cms-toc a { text-decoration: none; }
+.prose-cms .cms-toc a:hover { text-decoration: underline; }
+.prose-cms :is(h2, h3)[id] { scroll-margin-top: 5.5rem; }
+.cms-share { margin-top: 2.5em; padding-top: 1.25em; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.cms-share__label { font-weight: 700; font-size: .95rem; margin: 0 0 .6em; }
+.cms-share__list { display: flex; flex-wrap: wrap; gap: .5rem; }
+.prose-cms .cms-share__btn, .cms-share__btn {
+  display: inline-flex; align-items: center; padding: .4rem .9rem; border-radius: 999px; font-size: .85rem; font-weight: 600;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent); color: inherit; text-decoration: none; background: transparent; cursor: pointer;
+}
+.cms-share__btn:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.cms-share__btn--whatsapp { border-color: #25d366; } .cms-share__btn--facebook { border-color: #1877f2; }
+.cms-share__btn--telegram { border-color: #229ed9; } .cms-share__btn--linkedin { border-color: #0a66c2; }
+.prose-cms pre { position: relative; }
+.prose-cms pre[data-cms-copy] { padding-top: 2.4rem; }
+.cms-copy-code {
+  position: absolute; top: .5rem; right: .5rem; padding: .2rem .6rem; border-radius: .4rem; font-size: .75rem; font-family: inherit;
+  background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; opacity: .75; cursor: pointer;
+}
+.cms-copy-code:hover { opacity: 1; }
+.cms-langs { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: 0 0 1.5em; padding: .55rem .9rem; border-radius: .75rem; font-size: .9rem; background: color-mix(in srgb, currentColor 6%, transparent); }
+.cms-langs span { font-weight: 600; }
+.prose-cms .cms-langs a { text-decoration: none; padding: .1rem .6rem; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+.prose-cms .cms-langs a:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+/* Newsletter subscribe box (src/components/site/newsletter-form.tsx). */
+.cms-newsletter { padding: 1.75rem; border-radius: 1.25rem; border: 1px solid color-mix(in srgb, currentColor 13%, transparent); background: color-mix(in srgb, var(--primary) 7%, transparent); }
+.cms-newsletter__icon { display: inline-flex; padding: .55rem; border-radius: .75rem; background: var(--primary); color: #fff; margin-bottom: .75rem; }
+.cms-newsletter__title { font-size: 1.35rem; font-weight: 700; line-height: 1.3; margin: 0; font-family: var(--heading-font, inherit); }
+.cms-newsletter__text { margin: .4rem 0 0; opacity: .8; }
+.cms-newsletter__form { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.cms-newsletter__form input[type="email"] { flex: 1 1 14rem; min-width: 0; height: 2.75rem; padding: 0 .9rem; border-radius: .7rem; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); background: var(--background, #fff); color: inherit; }
+.cms-newsletter__form button, .cms-newsletter__button { height: 2.75rem; padding: 0 1.2rem; border-radius: .7rem; background: var(--primary); color: #fff; font-weight: 600; cursor: pointer; }
+.cms-newsletter__form button:disabled, .cms-newsletter__button:disabled { opacity: .6; }
+.cms-newsletter__button { margin-top: 1rem; }
+.cms-newsletter__done { margin-top: 1rem; font-weight: 600; }
+.cms-newsletter__error { flex-basis: 100%; margin-top: .5rem; color: #dc2626; font-size: .9rem; }
+.cms-reading-progress { position: fixed; inset: 0 0 auto 0; height: 2px; z-index: 60; transform-origin: 0 50%; background: var(--tk-link, var(--primary)); pointer-events: none; transition: transform .1s linear; }
+
+/* Custom content fields above an entry's content (src/modules/entries/queries.ts → fieldsHtml). */
+.cms-fields {
+  display: grid; gap: .1rem; margin: 0 0 2rem; padding: .5rem 1.25rem;
+  border: 1px solid color-mix(in srgb, currentColor 13%, transparent); border-radius: 1rem;
+}
+.cms-field { display: grid; grid-template-columns: minmax(8rem, 30%) 1fr; gap: 1rem; padding: .7rem 0; border-top: 1px solid color-mix(in srgb, currentColor 9%, transparent); }
+.cms-field:first-child { border-top: 0; }
+.cms-field dt { font-size: .85rem; font-weight: 600; color: color-mix(in srgb, currentColor 68%, transparent); }
+.cms-field dd { margin: 0; overflow-wrap: anywhere; }
+.cms-field dd a { color: var(--tk-link, var(--primary)); text-decoration: underline; }
+.cms-field--image { grid-template-columns: 1fr; }
+.cms-field--image img { max-height: 24rem; border-radius: .75rem; }
+@media (max-width: 520px) { .cms-field { grid-template-columns: 1fr; gap: .2rem; } }
+
 /* "Kembali ke beranda" at the end of posts and pages (src/components/site/back-home.tsx). */
 .back-home-wrap { margin-top: 3rem; padding-top: 1.75rem; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
 .back-home {
@@ -192,3 +282,35 @@
 .back-home:hover { border-color: var(--bh-accent); color: var(--bh-accent); background: color-mix(in srgb, var(--bh-accent) 8%, transparent); }
 .back-home svg { transition: transform .15s; }
 .back-home:hover svg { transform: translateX(-3px); }
+
+/* "Peta situs" template (src/components/site/sitemap-list.tsx). */
+.sitemap-list { margin-top: 1.5rem; }
+.sitemap-list__count { font-size: .8em; font-weight: 500; opacity: .6; }
+.sitemap-list__desc { margin-top: -.25rem; font-size: .9rem; opacity: .75; }
+
+/* Text formats and accordions (src/components/editor/extensions.ts) */
+.prose-cms mark { background: color-mix(in srgb, #facc15 45%, transparent); color: inherit; padding: .05em .2em; border-radius: .25em; }
+.prose-cms sup, .prose-cms sub { font-size: .75em; line-height: 0; position: relative; vertical-align: baseline; }
+.prose-cms sup { top: -.5em; }
+.prose-cms sub { bottom: -.25em; }
+.prose-cms > details, .tiptap div[data-type="details"] { margin: 1em 0; border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: .75rem; padding: .75rem 1rem; }
+.prose-cms > details > summary { cursor: pointer; font-weight: 600; }
+.prose-cms > details[open] > summary { margin-bottom: .6em; }
+.prose-cms div[data-type="detailsContent"] > * + * { margin-top: .75em; }
+/* Always open while editing, so the text inside is never out of sight. */
+.tiptap div[data-type="details"] > button { display: none; }
+.tiptap div[data-type="detailsContent"] { margin-top: .6em; }
+.tiptap div[data-type="details"] summary { font-weight: 600; list-style: none; }
+.tiptap div[data-type="details"].faq { border-left: 3px solid var(--primary); }
+
+/* "Baca juga" and article series (src/lib/plugins.ts) */
+.cms-readalso, .cms-series { border: 1px solid color-mix(in srgb, currentColor 13%, transparent); border-radius: 1rem; padding: .9rem 1.2rem; font-size: .95rem; }
+.cms-readalso { margin-top: 2.5em; border-left: 4px solid var(--tk-link, var(--primary)); }
+.cms-readalso__label { font-weight: 700; margin: 0 0 .4em; }
+.prose-cms .cms-readalso ul { margin: 0; padding-left: 1.2em; list-style: disc; }
+.prose-cms .cms-readalso li + li { margin-top: .3em; }
+.cms-series { margin: 0 0 1.5em; }
+.cms-series summary { cursor: pointer; font-weight: 700; }
+.cms-series summary small { font-weight: 400; opacity: .7; margin-left: .35em; }
+.prose-cms .cms-series ol { margin: .6em 0 0; padding-left: 1.4em; list-style: decimal; }
+.prose-cms .cms-series li + li { margin-top: .25em; }

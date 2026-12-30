@@ -24,12 +24,12 @@ export const PALETTES: Record<PaletteKey, { label: string; light: Tokens; dark: 
   },
   mocha: {
     label: "Mocha (ungu lembut)",
-    light: { bg: "#eff1f5", card: "#ffffff", chip: "#e6e9ef", line: "#dce0e8", text: "#4c4f69", head: "#303446", mute: "#6c6f85", link: "#8839ef", cta: "#8839ef", pre: "#1e1e2e", gradA: "#cba6f7", gradB: "#8839ef" },
+    light: { bg: "#eff1f5", card: "#ffffff", chip: "#e6e9ef", line: "#dce0e8", text: "#4c4f69", head: "#303446", mute: "#63667c", link: "#8537ea", cta: "#8839ef", pre: "#1e1e2e", gradA: "#cba6f7", gradB: "#8839ef" },
     dark: { bg: "#181825", card: "#1e1e2e", chip: "#262637", line: "#313244", text: "#bac2de", head: "#cdd6f4", mute: "#9399b2", link: "#cba6f7", cta: "#8839ef", pre: "#11111b", gradA: "#f5c2e7", gradB: "#8839ef" },
   },
   navy: {
     label: "Navy (lama)",
-    light: { bg: "#f8fafc", card: "#ffffff", chip: "#eef2f7", line: "#e2e8f0", text: "#334155", head: "#0f172a", mute: "#64748b", link: "#2563eb", cta: "#2563eb", pre: "#060b16", gradA: "#60a5fa", gradB: "#2563eb" },
+    light: { bg: "#f8fafc", card: "#ffffff", chip: "#eef2f7", line: "#e2e8f0", text: "#334155", head: "#0f172a", mute: "#5e6b82", link: "#2461e6", cta: "#2563eb", pre: "#060b16", gradA: "#60a5fa", gradB: "#2563eb" },
     dark: { bg: "#0b1220", card: "#0f1a2e", chip: "#111d33", line: "#1c2942", text: "#cbd5e1", head: "#f1f5f9", mute: "#94a3b8", link: "#60a5fa", cta: "#2563eb", pre: "#060b16", gradA: "#60a5fa", gradB: "#2563eb" },
   },
 };

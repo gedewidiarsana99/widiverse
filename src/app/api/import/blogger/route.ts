@@ -4,12 +4,12 @@
  *   PUT  json { token, offset, options }          → import the next batch
  *   DELETE ?token=                                → discard a prepared import
  */
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getBackupContext, json } from "@/modules/backup/access";
 import { BloggerParseError } from "@/modules/import/blogger-parse";
 import { cancelBloggerImport, runBloggerBatch, startBloggerImport } from "@/modules/import/blogger";
 import { logActivity } from "@/lib/activity";
+import { revalidate } from "@/lib/public-cache";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -53,7 +53,7 @@ export async function PUT(req: Request) {
   const result = await runBloggerBatch(ctx, token, options, offset);
   if (!result) return json({ error: "Sesi import tidak ditemukan atau sudah selesai. Unggah ulang file Blogger." }, 404);
   if (result.done) {
-    revalidatePath("/", "layout");
+    revalidate("/", "layout");
     await logActivity({ siteId: ctx.site.id, userId: ctx.user.id, action: "import.blogger", summary: `Import dari Blogger selesai (${result.total} entri)` });
   }
   return json({ result });

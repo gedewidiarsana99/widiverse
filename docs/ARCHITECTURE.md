@@ -29,10 +29,10 @@ Schema ada di `src/db/schema.ts` dan migrasinya di `drizzle/`. Tabel utamanya:
 | --- | --- |
 | Tenant | `sites`, `site_domains`, `site_members` |
 | Auth/RBAC | `users`, `roles`, `permissions`, `role_permissions` |
-| Konten | `posts`, `pages`, `post_revisions`, `categories`, `tags`, `post_categories`, `post_tags`, `comments` |
+| Konten | `posts`, `pages`, `post_revisions`, `categories`, `tags`, `post_categories`, `post_tags`, `series`, `comments` |
 | Media | `media` (kolom `variants` JSON berisi ukuran responsif) |
 | Tampilan | `themes`, `theme_settings`, `menus`, `menu_items`, `widgets` |
-| Sistem | `site_settings` (JSON per grup), `redirects`, `site_stats_daily`, `activity_logs` |
+| Sistem | `site_settings` (JSON per grup), `redirects`, `broken_links`, `link_scans`, `site_stats_daily`, `activity_logs` |
 
 Driver DB dipilih dari `DATABASE_URL`: `postgres://…` memakai node-postgres (pool), sedangkan `pglite:./path` memakai PGlite embedded. PGlite hanya mendukung satu proses.
 
@@ -67,13 +67,110 @@ Aturan tambahannya:
   - Artikel terjadwal tampil otomatis tanpa cron, karena filter `isLive()` memeriksa `published_at <= now()`.
   - Revisi disimpan pada setiap save (maksimal 30 per artikel) dan bisa dipulihkan.
   - Autosave menyimpan satu revisi khusus sehingga artikel yang sudah terbit tidak ikut berubah.
+  - Editor (`src/components/admin/use-unsaved.tsx`) membandingkan semua isian dengan yang ada di server, bukan hanya judul dan isi. Selama berbeda, tandanya "Perubahan belum disimpan" dan ada peringatan saat keluar lewat tautan admin, muat ulang, atau tutup tab. Tombol Kembali browser belum dijaga.
+  - Enter di isian mana pun tidak menerbitkan; dari judul, Enter memindahkan kursor ke isi. Konten yang tampil punya tombol "Jadikan Draf" dengan konfirmasi, menggantikan "Simpan Draf".
+  - Bingkai editor (`src/components/admin/editor-shell.tsx`): baris tombol menempel di atas, dan di bawah lebar `xl` panel samping menjadi laci yang dibuka lewat tombol Pengaturan. Ctrl+S menyimpan draf sebagai draf dan memperbarui konten yang sudah tampil; tidak pernah menerbitkan draf.
+  - Pemeriksaan sebelum terbit (`src/app/admin/posts/publish-check.tsx`): isi, kategori, gambar unggulan, teks alt, dan deskripsi. Muncul sebagai dialog saat pertama kali diterbitkan, dan tidak pernah memblokir.
+  - Duplikat (`duplicatePostAction`) menyalin isi, gambar unggulan, kategori, tag, dan bahasa ke draf baru. Tanggal, teks SEO, ringkasan, seri, dan terjemahan tidak ikut.
+  - Setelah autosave membuat draf dari `/posts/new`, alamat browser diganti tanpa memberi tahu router Next.js. Jika router tahu, server action berikutnya memuat halaman edit dan isian yang belum disimpan hilang.
+  - Menu samping (`nav-config.ts`): halaman yang jarang dipakai ada di grup `folded` "Lanjutan", yang terbuka sendiri saat salah satu halamannya dibuka.
+  - Sebelum media dihapus, `src/modules/media/usage.ts` mencari pemakaiannya di artikel, halaman, konten kustom, kategori, blok, widget, tema, pengaturan, newsletter, dan foto profil.
 - **Slug** dibuat otomatis dari judul atau diisi manual, dan dijaga unik di seluruh artikel dan halaman. Slug yang dipakai sistem (`admin`, `category`, dll.) ditolak.
 - **Permalink:** strukturnya `plain` (`/slug`), `blog` (`/blog/slug`), atau `date` (`/2026/12/slug`), diatur di Pengaturan → Menulis. URL dengan format yang salah dialihkan ke URL kanonis.
 - **Preview:** `/preview/post/[id]` dan `/preview/page/[id]` hanya bisa dibuka oleh pengguna yang boleh mengedit konten tersebut.
 - **Sanitasi:** HTML dari editor dibersihkan dengan `sanitize-html` (`src/lib/sanitize.ts`). Satu-satunya iframe yang diizinkan adalah YouTube (nocookie).
 
+### Alur kerja redaksi
+- Artikel punya **reviewer** (`posts.assignee_id`, dipilih dari anggota situs yang punya `posts.edit_any`) dan **penulis pendamping** (`post_authors`).
+  - Penulis pendamping boleh mengedit tetapi tidak boleh menghapus.
+  - Semua penulis tampil di byline dan JSON-LD.
+- **Catatan redaksi** (`post_notes`) hanya terlihat di admin. Peserta artikel mendapat notifikasi saat ada catatan baru.
+- Daftar artikel punya tab "Ditugaskan ke saya". Pengguna tanpa `posts.edit_any` melihat artikel tempat ia menjadi penulis, penulis pendamping, atau reviewer.
+
+### Jenis konten kustom
+- `content_types` mendefinisikan jenis konten (key = awalan URL) dan daftar field-nya dalam `fields` (jsonb).
+  - Jenis field: teks, teks panjang, angka, tanggal, URL, email, gambar (disimpan sebagai URL), pilihan, dan ya/tidak.
+  - Validasinya ada di `src/modules/entries/fields.ts`.
+- `entries` berisi judul, konten, ringkasan, gambar unggulan, SEO, jadwal, dan nilai field.
+- URL publik:
+  - `/<key>` menampilkan arsip, kalau `has_archive` aktif.
+  - `/<key>/<slug>` menampilkan entri.
+  - Keduanya di-resolve di `[...slug]/page.tsx` **setelah** halaman dan artikel, jadi konten lama tidak pernah tertimpa. Key yang dipakai sistem ditolak.
+- Entri dirender dengan template `Page` dan `Listing` dari tema aktif. Field tampil sebagai `<dl class="cms-fields">` (sudah di-escape) di atas konten.
+- Izin: `types.manage` untuk mendefinisikan jenis, `entries.manage` untuk mengisi entri. Entri ikut di sitemap, pratinjau (`/preview/entry/[id]`), dan backup.
+- Field kustom hanya tersedia untuk jenis konten kustom. Artikel dan halaman biasa belum memilikinya.
+
+### API publik & webhook
+- `GET /api/v1/...` (`src/app/api/v1/[...path]/route.ts`) hanya bisa membaca, dan hanya konten yang sudah terbit.
+  - Endpoint: `site`, `posts`, `pages`, `categories`, `tags`, `types`, `entries/<jenis>`.
+  - Mati secara bawaan; diaktifkan di **API & Webhook** (izin `api.manage`).
+  - Autentikasi dengan `Authorization: Bearer <key>` atau `X-API-Key`. Kunci hanya ditampilkan sekali, dan yang disimpan di database hanya hash SHA-256-nya.
+  - Akses tanpa kunci dan CORS bisa diatur. Batasnya 120 permintaan per menit.
+- Webhook (`src/lib/webhooks.ts`) dikirim lewat `after()` untuk peristiwa:
+  - artikel, halaman, dan entri yang terbit, diperbarui, atau dihapus;
+  - komentar baru;
+  - pesan kontak baru.
+- Setiap kiriman ditandatangani `X-CMS-Signature: sha256=<HMAC body>`.
+  - URL ke jaringan internal (loopback, privat, link-local) dan redirect ditolak.
+  - Webhook dimatikan otomatis setelah 20 kali gagal berturut-turut.
+- API key dan webhook **tidak** ikut backup, karena berisi rahasia.
+
+### Plugin bawaan
+- Halaman **Plugin** menyalakan atau mematikan fitur tambahan per situs (grup pengaturan `plugins`). Plugin ditulis di kode; tidak ada unggahan plugin.
+- Plugin konten (`src/lib/plugins.ts`, dipanggil `applyContentPlugins` di `render.tsx`):
+  - **Daftar isi**: dibuat dari H2/H3 bila jumlahnya mencapai batas minimum. Dilewati di tema Tekno, yang punya daftar isi sendiri.
+  - **Baca juga**: tautan di akhir artikel ke artikel terbaru yang **berkategori sama** (`getReadAlso`) dan berbahasa sama. Judul dan jumlahnya bisa diatur. Kategori induk dan anak dianggap berbeda. Artikel yang sudah tampil di sini tidak diulang di "Artikel terkait".
+  - **Tombol bagikan**: jaringan bisa dipilih.
+  - **Tautan luar di tab baru**: menambahkan `rel="noopener noreferrer"`.
+- Plugin di browser (`src/components/site/site-plugins.tsx`): bilah progres baca, tombol "Salin" di blok kode, tombol ke atas, dan zoom gambar.
+
+### Blok pakai ulang
+- Tabel `reusable_blocks` (izin `blocks.manage`). Setiap blok punya kode unik per situs.
+- Di konten, tulis `[blok:kode]`; editor punya tombol **Sisipkan blok**.
+  - `expandBlocks()` mengganti kode itu saat render dan di API.
+  - Blok di dalam blok tidak diperluas (mencegah loop).
+  - Blok yang tidak ada dirender kosong.
+- Widget jenis **Blok** menampilkan satu blok di sidebar/footer.
+- Blok ikut backup.
+
+### Multibahasa
+- Kolom `language` dan `translation_group` (UUID acak) di `posts` dan `pages`. Bahasa diaktifkan di halaman **Bahasa** (grup `languages`).
+- Panel **Bahasa** di editor memilih bahasa dan menghubungkan versi lain. Tombol **Buat terjemahan** membuka draf salinan yang sudah terhubung (`?translate=<id>`).
+- Di situs:
+  - konten dibungkus `lang`;
+  - pemilih bahasa tampil di atas artikel;
+  - `<link rel="alternate" hreflang>` dan `og:locale` dipasang.
+- Nama bahasa di admin memakai tabel tetap (`src/lib/languages.ts`), karena `Intl.DisplayNames` berbeda antara Node dan browser.
+
+### Newsletter
+- Tabel `subscribers`, `newsletter_campaigns`, `newsletter_deliveries`; izin `newsletter.manage`; grup pengaturan `newsletter`.
+- Berlangganan memakai **double opt-in**: form di bawah artikel dan di `/newsletter`, dengan honeypot, token form, dan rate limit. Jawabannya selalu sama, jadi form tidak membocorkan siapa yang sudah terdaftar.
+  - Email konfirmasi menuju `/newsletter/konfirmasi`.
+  - Konfirmasi lewat tombol (POST), supaya pemindai tautan di kotak masuk tidak ikut mengonfirmasi.
+- Berhenti berlangganan:
+  - lewat `/newsletter/berhenti`;
+  - lewat header `List-Unsubscribe` + `List-Unsubscribe-Post` (satu klik, `POST /api/newsletter/unsubscribe`).
+- Pengiriman (`src/modules/newsletter/service.ts`) berjalan di `after()`:
+  - Satu baris `newsletter_deliveries` per pelanggan aktif.
+  - Dikirim per gelombang (`batchSize`) dengan jeda (`batchDelaySeconds`) agar sesuai batas SMTP hosting.
+  - Jika server restart di tengah jalan, tombol **Lanjutkan** meneruskan sisanya.
+- Kirim otomatis saat artikel **pertama kali** terbit (sekali per artikel). Yang tidak dikirim otomatis:
+  - terjemahan;
+  - artikel saat belum ada pelanggan aktif.
+- Admin: jumlah pelanggan, daftar, hapus, impor, ekspor CSV (`/api/newsletter/export`), tulis kampanye atau mulai dari artikel, serta kirim uji ke diri sendiri.
+- Pelanggan ikut backup; kampanye tidak.
+
+### Seri artikel
+- Tabel `series`, ditambah `posts.series_id` dan `posts.series_part`. Penulis memilih atau mengetik nama seri di panel **Seri** editor; seri dibuat saat dipakai dan dihapus ketika tidak ada lagi artikel di dalamnya.
+- Kotak "Seri: … Bagian x dari y" tampil di awal artikel bila seri punya minimal dua artikel terbit (`seriesHtml` di `src/lib/plugins.ts`).
+
+### Pencarian
+- `searchPublishedPosts` di `src/modules/public/queries.ts`, dipakai `/search`, `/api/search`, dan API publik. Setiap kata harus cocok; urutannya menurut relevansi: judul, lalu tag/kategori, ringkasan, dan isi (tanpa tag HTML).
+- Bila tidak ada hasil, kata dikoreksi ke kata terdekat dari judul, tag, dan kategori (`src/lib/search.ts`: 1 huruf salah untuk kata 4–7 huruf, 2 untuk 8 huruf ke atas). Setelah itu dicari artikel yang memuat salah satu kata.
+- Tidak memerlukan ekstensi Postgres, jadi berjalan di shared hosting.
+
 ### Editor (Tiptap)
-`src/components/editor/` memakai StarterKit v3 (heading 1–6, mark, list, quote, code, link, underline), node custom `figure` (gambar dengan caption), YouTube, tabel, dan placeholder. Editor juga punya mode sumber HTML, impor Markdown (`tiptap-markdown`), penghitung kata, dan autosave dengan debounce.
+`src/components/editor/` memakai StarterKit v3 (heading 1–6, mark, list, quote, code, link, underline), node custom `figure` (gambar dengan caption) dan `callout`, stabilo, pangkat/indeks, perataan teks, akordeon (`<details>`), YouTube, tabel, dan placeholder. Editor juga punya mode sumber HTML, impor Markdown (`tiptap-markdown`), penghitung kata, dan autosave dengan debounce.
 
 ## 6. Media
 
@@ -83,6 +180,9 @@ Aturan tambahannya:
 3. Berkas disimpan lewat driver `storage`:
    - `local`: disimpan di `UPLOAD_DIR` dan disajikan oleh `/uploads/[...path]` dengan cache immutable. Path traversal diblokir.
    - `s3`: disimpan di bucket S3-compatible, dan URL publiknya diambil dari `S3_PUBLIC_URL`.
+
+### Folder media
+`media_folders` membentuk pohon folder. `media.folder_id` bersifat opsional; kalau folder dihapus, isinya dipindah ke folder induk. Pengguna tanpa `media.manage_any` hanya bisa memindahkan berkas miliknya sendiri. Folder ikut backup.
 
 ### Foto profil
 
@@ -114,6 +214,13 @@ Menu **Sistem → Backup & Restore** (hanya administrator dan super admin). Kode
   3. Penulis dicocokkan lewat email atau username. Yang belum ada dibuat sebagai akun yang belum bisa login, dengan role yang tidak melebihi role admin yang melakukan restore dan tidak pernah super admin.
   4. Seluruh isi situs diganti dalam **satu transaksi**, dengan semua ID dibuat ulang. Jadi backup bisa dipulihkan ke situs yang sama, situs lain, atau server lain. Kalau gagal, data lama tidak berubah.
   5. File media lama yang tidak ada di backup dihapus.
+- **Backup otomatis** (`src/modules/backup/auto.ts`, kartu di halaman yang sama, grup pengaturan `backup`), dijalankan oleh cron:
+  - Bawaannya aktif: setiap hari jam 02.00 zona waktu situs, menyimpan 7 backup terbaru. Backup pertama dibuat begitu cron berjalan.
+  - Hasilnya `BACKUP_DIR/<siteId>/terjadwal-*.zip`. Hanya file berawalan ini yang dipangkas; salinan sebelum restore tidak.
+  - Media dilewati kalau totalnya lebih dari 150 MB, karena arsip dibuat di memori.
+  - Percobaan terakhir dicatat di `auto-status.json`, jadi jadwal bertahan setelah restart. Kalau gagal, dicoba lagi paling cepat satu jam kemudian. Percobaan yang terputus (proses dimatikan hosting) diulang tanpa media.
+  - Salinan email (opsional) selalu data saja dan dilewati kalau lebih dari 14 MB. Hanya role level 80 ke atas yang bisa mengubah pengaturan ini.
+  - Kegagalan pertama dikirim sebagai notifikasi kategori "Masalah sistem".
 - **Batas:** arsip diproses di memori dan maksimal 2 GB setelah diekstrak. Route `/api/backup/*` dikecualikan dari proxy supaya upload tidak terpotong batas buffer proxy 10 MB. Di Vercel, upload dibatasi sekitar 4,5 MB, jadi gunakan backup "data saja" atau lakukan restore di VPS.
 
 ### Email & reset kata sandi
@@ -147,9 +254,16 @@ Kartu **Import dari Blogger** di halaman Backup & Restore. Kode ada di `src/modu
 ## 7. SEO
 
 - `src/modules/seo/metadata.ts` menghasilkan `Metadata` Next.js: title template, description, canonical, Open Graph, Twitter card, dan robots (noindex/nofollow per konten maupun global). Verifikasi Search Console juga ditangani di sini.
-- JSON-LD yang dihasilkan: `BlogPosting` + `BreadcrumbList` di artikel, dan `WebSite` + `SearchAction` di beranda.
+- JSON-LD yang dihasilkan: `BlogPosting` + `BreadcrumbList` di artikel, dan `WebSite` + `SearchAction` + `Organization` (logo, akun sosial) di beranda. Akordeon tanya jawab (`<details class="faq">`) menghasilkan `FAQPage`.
+- **Pemeriksa tautan rusak** (`src/modules/links/service.ts`, kartu di SEO & Redirect): memeriksa tautan dan gambar di artikel/halaman terbit, seminggu sekali lewat cron atau manual.
+  - Tautan internal dicek ke database dan penyimpanan. Tautan luar diminta dengan HEAD lalu GET, 5 sekaligus, batas waktu 10 detik, maksimal 2.000 tautan per situs.
+  - Alamat jaringan internal ditolak, termasuk lewat pengalihan. Jawaban 401/403/429 tidak dianggap rusak karena biasanya menolak bot.
 - `/sitemap.xml`, `/robots.txt`, dan `/feed.xml` (RSS 2.0) dibuat per situs.
+- Kategori dan tag tanpa artikel terbit diberi `noindex` dan tidak masuk sitemap. Begitu ada artikel, keduanya otomatis kembali.
+- **Satu alamat** (`src/lib/canonical-host.ts`): `www.contoh.com` dan `contoh.com` dialihkan (308) ke yang tertulis di Pengaturan → URL website. Jangan pasang pengalihan sebaliknya di hosting, karena keduanya akan saling mengalihkan tanpa henti.
+- **Gambar di dalam artikel** (`src/modules/media/responsive.ts`) mendapat `srcset`, ukuran, dan lazy loading saat halaman dirender; isi artikel di database tidak diubah.
 - **Redirect manager:** redirect 301 dikirim sebagai HTTP **308** dan 302 sebagai **307** (perilaku `permanentRedirect`/`redirect` di Next.js). Mesin pencari memperlakukannya setara. Redirect dicek hanya ketika route publik tidak menemukan konten, jadi tidak membebani request lain.
+- **Slug berubah** (`src/modules/seo/auto-redirect.ts`): mengganti slug artikel, halaman, konten kustom, kategori, atau tag yang sudah tampil otomatis membuat redirect 301 dari alamat lama. Ganti slug berkali-kali tetap satu langkah, dan kembali ke slug awal tidak membuat putaran. Draf tidak dibuatkan redirect.
 - Saran internal link (`internal-links.ts`) mencari artikel lain yang judulnya relevan untuk ditautkan.
 - Editor menampilkan pratinjau SERP beserta penghitung panjang title dan description.
 
@@ -174,9 +288,10 @@ Pengaturan tema tambahan:
 - `heroBadge`, `heroTitle`, `heroDescription`: teks hero beranda. Kata yang diapit `*bintang*` di `heroTitle` diwarnai.
 
 **Tekno** (`src/themes/tekno/`): punya pilihan palet di **Tampilan → Kustomisasi → Palet warna** (`palettes.ts`): Grafit & Teal (bawaan, dari Radix Colors), Nord, Mocha (Catppuccin), dan Navy (lama). Semua token warna lolos kontras WCAG AA.
-- `index.tsx` berisi template dan CSS tema.
-- `parts.tsx` berisi bagian yang dirender server: kartu, header halaman, pagination, dan footer.
-- `client.tsx` berisi menu dengan pill aktif dan dropdown kategori otomatis untuk item menu `/category`, popup pencarian (⌘K / Ctrl+K / `/`, memakai `GET /api/search?q=`), dan daftar isi lengket.
+- `index.tsx` berisi template dan CSS tema. Di beranda, artikel terbaru yang punya gambar (dari tiga artikel teratas) tampil besar lewat `LeadPosts`, dua lainnya di sampingnya, dan sisanya di grid. `heroBadge` hanya tampil bila berbeda dari nama situs.
+- `parts.tsx` berisi bagian yang dirender server: kartu (gambar 16:9 tampil utuh), `MetaPath` (keterangan bergaya jalur folder, `Kategori / tanggal / menit`), header halaman, pagination, dan footer.
+- Warna aksen hanya dipakai untuk tombol utama, tautan, dan posisi aktif. Label ditulis dengan huruf biasa, tanpa gradasi dan efek cahaya.
+- `client.tsx` berisi menu dengan penanda halaman aktif dan dropdown kategori otomatis untuk item menu `/category`, popup pencarian (⌘K / Ctrl+K / `/`, memakai `GET /api/search?q=`), dan daftar isi lengket.
 - `visual.ts` memetakan kategori ke warna dan ikon berdasarkan kata kunci slug atau nama.
 
 Popup dan menu mobile dirender lewat portal ke `<body>`, karena `backdrop-filter` pada header membuat elemen `position: fixed` di dalamnya terkurung di area header. Konfigurasi tiap situs (warna, font, header, layout beranda, sidebar, footer, CSS kustom) divalidasi dengan `themeConfigSchema` dan disimpan di `theme_settings`. Nilainya digabung di atas `manifest.defaults`.
@@ -220,19 +335,27 @@ Popup dan menu mobile dirender lewat portal ke `<body>`, karena `backdrop-filter
 
 - **Menu:** item bisa bersarang dua level dan diurutkan dengan dnd-kit. Lokasinya `header` dan `footer`. Tautan bisa mengarah ke artikel, halaman, kategori, tag, atau URL kustom.
 - **Widget:** area `sidebar` dan `footer`. Tipe yang tersedia: search, recent_posts, popular_posts, categories, tags, social, dan html (disanitasi).
-- **Komentar:** dilindungi honeypot, rate limit per IP, daftar kata blokir, dan opsi wajib moderasi. Status komentar: `pending`, `approved`, `spam`, atau `trash`. Admin bisa membalas langsung.
-- **Pengaturan** (`src/lib/settings-schema.ts`) dikelompokkan menjadi general, reading, writing, comments, smtp, social, analytics (GA4/GTM), seo, dan code (injeksi head/body). Password SMTP tidak pernah dikirim balik ke klien.
+- **Komentar:** dilindungi honeypot, rate limit per IP, daftar kata blokir (juga mencocokkan IP), dan opsi wajib moderasi. Pengaturan → Anti-spam menambah: token waktu-isi bertanda tangan (`src/lib/antispam.ts`, form yang dikirim terlalu cepat jadi spam), batas jumlah tautan, penolakan komentar duplikat 24 jam, auto-setujui komentator yang pernah disetujui, dan Cloudflare Turnstile opsional (secret key disamarkan seperti password SMTP dan dikosongkan di backup). Status komentar: `pending`, `approved`, `spam`, atau `trash`. Admin bisa membalas langsung.
+- **Form kontak:** halaman bertemplate "Kontak" menampilkan form (`src/components/site/contact-section.tsx`) dengan pengecekan anti-spam yang sama plus rate limit 3 pesan/10 menit per IP. Pesan disimpan di `contact_messages` (new/read/archived/spam), dikirim ke email Pengaturan → Form Kontak (Reply-To = pengirim), dan dikelola di Admin → Pesan (izin `messages.manage`). Pesan kontak belum ikut backup.
+- **Notifikasi:** tabel `notifications` per pengguna, lonceng di topbar (polling 60 dtk), halaman /admin/notifications, disimpan 90 hari. `notify()` di `src/modules/notifications/service.ts` mengirim ke daftar user atau ke semua pemegang izin, dan juga email sesuai preferensi per kategori (keamanan, review, pesan, komentar) yang diatur di Profil → Keamanan. Pemicu: komentar menunggu moderasi, artikel dikirim untuk review, artikel review disetujui, pesan kontak, dan peristiwa keamanan akun.
+- **Pengaturan** (`src/lib/settings-schema.ts`) dikelompokkan menjadi general, reading, writing, comments, antispam, contact, smtp, social, analytics (GA4/GTM), seo, dan code (injeksi head/body). Password SMTP tidak pernah dikirim balik ke klien.
 
 ## 10. Keamanan
 
 - Password di-hash dengan bcrypt (cost 12). Login dibatasi 8 percobaan per 15 menit untuk setiap kombinasi IP dan identitas, dan pembandingannya waktu-konstan agar tidak membocorkan apakah akun ada.
-- Session memakai JWT Auth.js dengan cookie httpOnly. Server Actions sudah dilindungi dari CSRF oleh pengecekan Origin bawaan Next.js.
+- Akun dikunci 15 menit setelah 10 kali gagal login berturut-turut (pemilik akun diberi notifikasi).
+- Verifikasi dua langkah (TOTP, RFC 6238) opsional per akun di Profil → Keamanan, dengan 10 kode cadangan (disimpan sebagai hash). Secret dienkripsi AES-256-GCM dengan kunci turunan `AUTH_SECRET`, jadi **mengganti `AUTH_SECRET` mematikan 2FA semua akun** (pengguna perlu reset lewat admin atau `npm run reset-password`). Admin dengan `users.manage` bisa mematikan 2FA pengguna yang kehilangan ponsel.
+- Session memakai JWT Auth.js dengan cookie httpOnly, tetapi setiap JWT terikat ke baris `user_sessions`. Mengeluarkan perangkat, mengganti/mereset kata sandi, atau logout mencabut baris itu, dan JWT-nya ditolak dalam ≤30 detik (cache per proses). Login dari perangkat baru memicu notifikasi. Server Actions sudah dilindungi dari CSRF oleh pengecekan Origin bawaan Next.js.
 - SQL injection dicegah karena semua query diparameterisasi (Drizzle). Pada `sql` mentah, nilai juga dikirim sebagai parameter.
 - Pencegahan XSS:
   - Konten disanitasi saat disimpan.
   - JSON-LD di-escape.
   - Custom HTML/JS hanya bisa diisi peran tertinggi.
 - Header keamanan diatur di `next.config.ts`: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, dan `Permissions-Policy`.
+- **Content-Security-Policy** (`src/lib/csp.ts`, dipasang oleh `src/proxy.ts`):
+  - Admin dan login: script hanya dari situs sendiri, dan data hanya bisa dikirim ke situs sendiri.
+  - Situs publik: script HTTPS mana pun diizinkan, karena pemilik bisa memasang Analytics, AdSense, Turnstile, atau kode sendiri. Plugin, pembajakan `<base>`, dan pemasangan situs di frame milik situs lain tetap diblokir.
+  - Script inline masih diizinkan, jadi CSP ini bukan pengganti sanitasi. `CSP=off` di environment mematikannya.
 - Rahasia hanya dibaca dari environment variable.
 
 ### Alamat admin kustom
@@ -275,12 +398,36 @@ Fitur ini menyamarkan alamat, bukan pengganti keamanan. Password kuat dan batas 
 
 - Gambar disajikan dalam format WebP dengan `srcset` responsif. `next/font` memuat font secara self-hosted.
 - View artikel dihitung lewat beacon `/api/track`, yang menambah `view_count` dan `site_stats_daily` tanpa menghalangi render.
+- Beacon yang sama mengisi `page_views_daily` (per path) dan `traffic_daily`, yang dipakai halaman **Statistik** (izin `analytics.view`).
+  - Dimensi yang dicatat: referrer, kampanye UTM, perangkat, browser, OS, dan negara.
+  - Negara diambil dari header CDN (`cf-ipcountry` dll.). Tanpa CDN, negara tidak tercatat.
+  - Data yang lebih tua dari 400 hari dipangkas, dan statistik tidak ikut backup.
+- **Cache data publik** (`src/lib/public-cache.ts`, `unstable_cache`):
+  - Yang di-cache: pengaturan situs, pencarian situs berdasarkan domain, konfigurasi tema, daftar artikel, artikel, halaman, artikel terkait/sebelum-sesudah, kategori, menu, widget, dan direktori situs. Hasilnya dipakai bersama antar-request, disimpan di `.next/cache`.
+  - Tidak di-cache: pencarian (`?q=`), pratinjau draf, komentar, dan seluruh admin kecuali pengaturan.
+  - Setiap aksi admin memanggil `revalidate()` (pengganti `revalidatePath`), yang juga mengosongkan tag `public-content`. Perubahan dari admin langsung tampil.
+  - Jaring pengaman: entri kedaluwarsa sendiri setelah 5 menit. Ini menangani perubahan di luar aplikasi (seed, SQL), jumlah view untuk urutan "populer", dan artikel terjadwal saat cron tidak berjalan.
+  - Kunci cache memuat `BUILD_ID`, jadi setiap deploy mulai dengan cache kosong.
+  - `unstable_cache` menyimpan JSON; `Date` dikodekan lalu dihidupkan kembali, sehingga tipe datanya sama dengan versi tanpa cache.
+- **Cron** (`GET|POST /api/cron`, `src/modules/cron/service.ts`), dipanggil setiap 5 menit dari cron hosting. Perintah lengkap beserta tokennya ada di **Pengaturan → Tugas terjadwal**. Tokennya `CRON_SECRET`, atau, jika kosong, diturunkan dari `AUTH_SECRET`.
+  - Artikel/halaman terjadwal yang waktunya lewat diubah menjadi `published`, lalu webhook, newsletter otomatis, catatan aktivitas, dan pengosongan cache dijalankan.
+  - Kampanye newsletter yang macet di status "mengirim" dilanjutkan.
+  - Backup otomatis yang sudah jatuh tempo dibuat (lihat Backup & Restore).
+  - Pemeriksaan tautan mingguan dijalankan (lihat SEO).
+  - Jalannya tidak tumpang tindih, dan hasil terakhir ditampilkan di halaman Pengaturan.
 - Rate limiter dan cache saat ini berjalan in-memory per proses. Untuk menjalankan beberapa instance, ganti `src/lib/rate-limit.ts` dengan Redis (service-nya sudah disiapkan dalam bentuk komentar di `docker-compose.yml`).
 
 ## 12. Batasan yang diketahui
 
-- Sesi login memakai JWT, jadi sesi yang sudah terbuka di perangkat lain tetap aktif sampai kedaluwarsa (7 hari) walaupun kata sandi diganti.
+- Kode QR untuk 2FA belum dibuat; pengguna memasukkan kunci penyiapan secara manual atau mengetuk tautan `otpauth://` di ponsel.
 - Input rule Markdown di Tiptap (misalnya mengetik `## ` lalu spasi) belum terverifikasi lewat otomasi browser. Tombol toolbar dan impor Markdown sudah diuji.
 - Rate limiter in-memory belum dibagi antar instance (lihat bagian 11).
 - Banyak label form belum dihubungkan ke input lewat `htmlFor`. Ini perlu dibenahi untuk aksesibilitas.
 - Tema unggahan hanya bisa mengubah konfigurasi dan CSS, tidak bisa mengubah template (lihat bagian 8).
+- Belum ada page builder visual. Yang ada adalah blok pakai ulang (`[blok:kode]`) dan widget.
+- Multibahasa: beranda, arsip, pencarian, dan RSS menampilkan semua bahasa bercampur. URL tidak diberi awalan bahasa.
+- Newsletter:
+  - Artikel terjadwal baru dikirim otomatis setelah cron berjalan (lihat bagian 11). Tanpa cron, kirim manual lewat **Kampanye baru → Mulai dari artikel**.
+  - Setiap email membuka koneksi SMTP baru.
+  - Penanda "sedang dikirim" hanya ada di memori proses. Setelah restart, kampanye yang belum selesai diteruskan oleh cron atau tombol **Lanjutkan**.
+- Plugin hanya plugin bawaan di kode, belum bisa mengunggah plugin.

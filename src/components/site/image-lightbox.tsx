@@ -24,7 +24,8 @@ function itemFor(img: HTMLImageElement): Item {
   // Only real captions: alt/title are often a file name such as "image" or "IMG_2041".
   const title = img.title.trim();
   const titleCaption = title.includes(" ") && title !== img.alt.trim() ? title : "";
-  return { src: linked ?? img.currentSrc ?? img.src, alt: img.alt, caption: caption || titleCaption };
+  // img.src, not currentSrc: the viewer shows the full-size file, not the small srcset variant.
+  return { src: linked ?? img.src, alt: img.alt, caption: caption || titleCaption };
 }
 
 /** Images of one content block that are worth zooming (skips icons/emoji-sized images). */

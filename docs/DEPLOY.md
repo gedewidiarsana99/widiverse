@@ -203,7 +203,7 @@ Klik **Restart** di halaman aplikasi, lalu buka situsnya. Login di `https://doma
 1. Buat paket baru (langkah 1).
 2. Hentikan aplikasi (**Stop App**).
 3. Hapus isi folder `~/cms` **kecuali** `.env` (kalau kamu memakainya), lalu extract paket baru ke sana.
-4. Jalankan `node db/migrate.cjs` lewat Terminal.
+4. Jalankan `node db/migrate.cjs` lewat Terminal. **Jangan dilewati**: tanpa migrasi terbaru, artikel dan editor gagal dimuat.
 5. **Start App**.
 
 Gambar aman karena disimpan di `UPLOAD_DIR` di luar folder aplikasi.
@@ -295,6 +295,10 @@ Vercel tidak punya disk permanen, jadi CMS butuh tiga layanan tambahan. Semuanya
 ## Backup isi website dari admin
 
 Selain `deploy/backup.sh` (dump seluruh database), setiap situs bisa dicadangkan dari **Sistem → Backup & Restore**. Hasilnya satu file ZIP berisi konten dan media yang bisa dipulihkan ke server mana pun, misalnya untuk pindah dari cPanel ke VPS. Simpan file itu di tempat aman, karena berisi email penulis dan komentator. Salinan otomatis sebelum restore disimpan di `BACKUP_DIR` (default `./storage/backups`). Pastikan folder ini ikut di-backup dan tidak bisa diakses publik.
+
+**Backup otomatis** berjalan setiap hari jam 02.00 setelah cron dipasang (**Pengaturan → Tugas terjadwal**). Atur jadwal, jumlah yang disimpan, dan salinan email di halaman Backup & Restore.
+
+Di cPanel, setel `BACKUP_DIR` ke folder **di luar** folder aplikasi, misalnya `BACKUP_DIR=/home/USER/cms-backups`, lalu restart aplikasi. Kalau tidak, backup tersimpan di `~/cms/storage/backups` dan ikut terhapus saat isi `~/cms` diganti waktu update. Backup di server yang sama tidak menolong kalau akun hosting hilang, jadi isi juga email salinan atau unduh backup secara berkala.
 
 ## Mengaktifkan email (reset kata sandi & notifikasi)
 

@@ -3,10 +3,16 @@ import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { siteSettings } from "@/db/schema";
+import { publicCache, revalidatePublic } from "./public-cache";
 import { defaultSettings, settingsSchemas, SETTINGS_GROUPS, type Settings, type SettingsGroup } from "./settings-schema";
 
-/** All settings for a site, merged over defaults and validated. Request-cached. */
-export const getSettings = cache(async (siteId: string): Promise<Settings> => {
+/**
+ * All settings for a site, merged over defaults and validated. Deduplicated per
+ * request and shared between requests (emptied by every admin save).
+ */
+export const getSettings = cache((siteId: string) => loadSettings(siteId));
+
+const loadSettings = publicCache("settings", async (siteId: string): Promise<Settings> => {
   const rows = await db.select().from(siteSettings).where(eq(siteSettings.siteId, siteId));
   const out = defaultSettings() as Record<SettingsGroup, unknown>;
   for (const row of rows) {
@@ -23,4 +29,5 @@ export async function saveSettingsGroup<G extends SettingsGroup>(siteId: string,
     .insert(siteSettings)
     .values({ siteId, key: group, value })
     .onConflictDoUpdate({ target: [siteSettings.siteId, siteSettings.key], set: { value, updatedAt: new Date() } });
+  revalidatePublic();
 }

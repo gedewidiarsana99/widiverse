@@ -11,7 +11,7 @@ export function sanitizeContent(dirty: string): string {
     allowedTags: [
       "h1", "h2", "h3", "h4", "h5", "h6", "p", "br", "hr", "strong", "b", "em", "i", "u", "s", "mark", "sub", "sup",
       "a", "ul", "ol", "li", "blockquote", "pre", "code", "span", "div", "figure", "figcaption", "img", "picture", "source",
-      "table", "thead", "tbody", "tfoot", "tr", "th", "td", "colgroup", "col", "iframe",
+      "table", "thead", "tbody", "tfoot", "tr", "th", "td", "colgroup", "col", "iframe", "details", "summary",
     ],
     allowedAttributes: {
       a: ["href", "title", "target", "rel"],
@@ -22,10 +22,12 @@ export function sanitizeContent(dirty: string): string {
       th: ["colspan", "rowspan", "colwidth"],
       code: ["class"],
       pre: ["class"],
-      div: ["data-youtube-video", "class"],
+      div: ["data-youtube-video", "data-type", "class"],
+      details: ["class", "open"],
+      summary: ["class"],
       span: ["class"],
       p: ["style"],
-      h1: ["style"], h2: ["style"], h3: ["style"],
+      h1: ["style"], h2: ["style"], h3: ["style"], h4: ["style"], h5: ["style"], h6: ["style"],
     },
     allowedStyles: { "*": { "text-align": [/^(left|right|center|justify)$/] } },
     allowedSchemes: ["http", "https", "mailto", "tel"],

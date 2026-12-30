@@ -11,7 +11,7 @@ export const metadata = { title: "Pengguna" };
 export default async function UsersPage() {
   const ctx = await requireAdmin("users.manage");
   const rows = await db
-    .select({ id: users.id, name: users.name, email: users.email, username: users.username, bio: users.bio, avatarUrl: users.avatarUrl, lastLoginAt: users.lastLoginAt, roleKey: roles.key, roleName: roles.name, roleLevel: roles.level, posts: sql<number>`(select count(*)::int from posts p where p.author_id = "users"."id" and p.site_id = ${ctx.site.id})` })
+    .select({ id: users.id, name: users.name, email: users.email, username: users.username, bio: users.bio, avatarUrl: users.avatarUrl, lastLoginAt: users.lastLoginAt, twoFactor: sql<boolean>`${users.totpEnabledAt} is not null`, lockedUntil: users.lockedUntil, roleKey: roles.key, roleName: roles.name, roleLevel: roles.level, posts: sql<number>`(select count(*)::int from posts p where p.author_id = "users"."id" and p.site_id = ${ctx.site.id})` })
     .from(siteMembers)
     .innerJoin(users, eq(users.id, siteMembers.userId))
     .innerJoin(roles, eq(roles.id, siteMembers.roleId))

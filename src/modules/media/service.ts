@@ -49,8 +49,9 @@ function sniff(buf: Buffer): string | null {
 
 export class UploadError extends Error {}
 
-export async function processUpload(opts: { siteId: string; uploaderId: string; file: File }) {
+export async function processUpload(opts: { siteId: string; uploaderId: string; file: File; folderId?: string | null }) {
   const { file, siteId, uploaderId } = opts;
+  const folderId = opts.folderId ?? null;
   const buf = Buffer.from(await file.arrayBuffer());
   const declared = file.type || "application/octet-stream";
   const sniffed = sniff(buf);
@@ -93,7 +94,7 @@ export async function processUpload(opts: { siteId: string; uploaderId: string; 
     const height = Math.round((meta.height / meta.width) * width);
     const [row] = await db
       .insert(media)
-      .values({ siteId, uploaderId, filename: `${base}.${ext}`, originalName: file.name.slice(0, 200), storageKey: key, url, mimeType, kind: "image", size: body.length, width, height, variants, title: file.name.replace(/\.[^.]+$/, "").slice(0, 200) })
+      .values({ siteId, uploaderId, folderId, filename: `${base}.${ext}`, originalName: file.name.slice(0, 200), storageKey: key, url, mimeType, kind: "image", size: body.length, width, height, variants, title: file.name.replace(/\.[^.]+$/, "").slice(0, 200) })
       .returning();
     return row;
   }
@@ -114,7 +115,7 @@ export async function processUpload(opts: { siteId: string; uploaderId: string; 
   const url = await storage().put(key, buf, declared);
   const [row] = await db
     .insert(media)
-    .values({ siteId, uploaderId, filename: `${base}.${doc.ext}`, originalName: file.name.slice(0, 200), storageKey: key, url, mimeType: declared, kind: doc.kind, size: buf.length, title: file.name.replace(/\.[^.]+$/, "").slice(0, 200) })
+    .values({ siteId, uploaderId, folderId, filename: `${base}.${doc.ext}`, originalName: file.name.slice(0, 200), storageKey: key, url, mimeType: declared, kind: doc.kind, size: buf.length, title: file.name.replace(/\.[^.]+$/, "").slice(0, 200) })
     .returning();
   return row;
 }

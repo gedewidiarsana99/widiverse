@@ -80,6 +80,7 @@ export type WidgetData =
   | { id: string; type: "html"; title: string | null; html: string };
 
 export type SiteContext = {
+  siteId: string;
   name: string;
   tagline: string;
   logoUrl: string;
@@ -127,6 +128,8 @@ export type SinglePostProps = {
     tags: { name: string; slug: string }[];
     updatedAt: Date;
     author: { name: string; username: string; bio?: string | null; avatarUrl?: string | null } | null;
+    /** Co-authors shown next to the author in the byline. */
+    coAuthors?: { name: string; username: string }[];
   };
   adjacent?: { prev: AdjacentPost; next: AdjacentPost };
   related: PostCardData[];
