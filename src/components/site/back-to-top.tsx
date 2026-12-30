@@ -23,9 +23,9 @@ export function BackToTop() {
         window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
         e.currentTarget.blur(); // the button hides at the top; don't leave focus on it
       }}
-      className={`back-to-top tk-vars fixed bottom-5 right-5 z-40 flex size-12 items-center justify-center rounded-full shadow-lg transition-[opacity,transform,background-color] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 sm:bottom-6 sm:right-6 ${show ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0"}`}
+      className={`back-to-top tk-vars fixed bottom-5 right-5 z-40 flex size-12 items-center justify-center rounded-full shadow-lg transition duration-300 hover:-translate-y-0.5 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 sm:bottom-6 sm:right-6 ${show ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0"}`}
     >
-      <ArrowUp className="size-5" strokeWidth={1.75} />
+      <ArrowUp className="size-5" strokeWidth={2.5} />
     </button>
   );
 }
